@@ -1,11 +1,15 @@
 package com.company.enrollment.classes.controller;
 
+import com.company.enrollment.classes.domain.enums.ClassStatus;
 import com.company.enrollment.classes.dto.in.ClassCreateRequest;
 import com.company.enrollment.classes.dto.in.ClassStatusUpdateRequest;
+import com.company.enrollment.classes.dto.out.ClassGetResponse;
 import com.company.enrollment.classes.service.ClassService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/v1/classes")
@@ -32,11 +36,25 @@ public class ClassController {
     @PutMapping("/status")
     public ResponseEntity<Long> updateStatus(
             @RequestHeader("X-USER-ID") Long userId,
-            @RequestBody ClassStatusUpdateRequest classStatusUpdateRequest) {
+            @RequestBody ClassStatusUpdateRequest classStatusUpdateRequest
+    ) {
         Long classId = classService.updateStatus(userId, classStatusUpdateRequest);
 
         return ResponseEntity
                 .status(HttpStatus.OK)
                 .body(classId);
+    }
+
+    // 강의 목록 조회
+    @GetMapping
+    public ResponseEntity<List<ClassGetResponse>> getAllClasses(
+            @RequestHeader("X-USER_ID") Long userId,
+            @RequestParam("filter") List<ClassStatus> filter
+    ) {
+        List<ClassGetResponse> responseList = classService.get(userId, filter);
+
+        return ResponseEntity
+                .status(HttpStatus.OK)
+                .body(responseList);
     }
 }

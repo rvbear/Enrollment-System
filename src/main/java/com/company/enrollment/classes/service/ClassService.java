@@ -4,14 +4,18 @@ import com.company.enrollment.classes.domain.Classes;
 import com.company.enrollment.classes.domain.enums.ClassStatus;
 import com.company.enrollment.classes.dto.in.ClassCreateRequest;
 import com.company.enrollment.classes.dto.in.ClassStatusUpdateRequest;
+import com.company.enrollment.classes.dto.out.ClassGetResponse;
 import com.company.enrollment.classes.repository.ClassRepository;
 import com.company.enrollment.global.exception.CustomException;
 import com.company.enrollment.global.exception.ErrorCode;
 import com.company.enrollment.users.domain.Users;
 import com.company.enrollment.users.domain.enums.UserRole;
 import com.company.enrollment.users.service.UserService;
-import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Service
 public class ClassService {
@@ -26,7 +30,8 @@ public class ClassService {
     // 강의 생성
     @Transactional
     public Long create(Long userId, ClassCreateRequest classCreateRequest) {
-        Users user = userService.checkRole(userId);
+        // 올바른 유저인지 확인
+        Users user = userService.check(userId);
 
         // 강사가 아닌 경우 강의 생성 불가능
         if (user.getRole() != UserRole.CREATOR) {
@@ -42,7 +47,8 @@ public class ClassService {
     // 강의 상태 변경
     @Transactional
     public Long updateStatus(Long userId, ClassStatusUpdateRequest classStatusUpdateRequest) {
-        Users user = userService.checkRole(userId);
+        // 올바른 유저인지 확인
+        Users user = userService.check(userId);
 
         // 강사가 아닌 경우 강의 상태 수정 불가능
         if (user.getRole() != UserRole.CREATOR) {
@@ -70,5 +76,20 @@ public class ClassService {
         classes.updateStatus(classStatusUpdateRequest.getStatus());
 
         return classes.getId();
+    }
+
+    // 강의 목록 조회
+    @Transactional(readOnly = true)
+    public List<ClassGetResponse> get(Long userId, List<ClassStatus> filter) {
+        // 올바른 유저인지 확인
+        userService.check(userId);
+
+        List<Classes> classesList = (filter == null || filter.isEmpty())
+                ? classRepository.findAll()                 // filter가 없거나 비어있으면 전체 조회
+                : classRepository.findByStatusIn(filter);   // 특정 상태값 기준 조회
+
+        return classesList.stream()
+                .map(ClassGetResponse::from)
+                .toList();
     }
 }
