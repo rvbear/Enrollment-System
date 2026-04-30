@@ -48,3 +48,4 @@ data/
 ### Secret ###
 gradle.properties
 .env
+.env-test
