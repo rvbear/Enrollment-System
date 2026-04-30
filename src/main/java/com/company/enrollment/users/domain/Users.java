@@ -2,9 +2,14 @@ package com.company.enrollment.users.domain;
 
 import com.company.enrollment.users.domain.enums.UserRole;
 import jakarta.persistence.*;
+import lombok.*;
 
 @Entity
 @Table(name = "users")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@AllArgsConstructor
+@Builder
 public class Users {
 
     @Id
@@ -20,6 +25,6 @@ public class Users {
     @Column(nullable = false)
     private String username;
 
-    @Column(nullable = false)
+    @Enumerated(EnumType.STRING)
     private UserRole role;
 }

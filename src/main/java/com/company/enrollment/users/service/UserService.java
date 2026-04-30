@@ -1,0 +1,22 @@
+package com.company.enrollment.users.service;
+
+import com.company.enrollment.global.exception.CustomException;
+import com.company.enrollment.global.exception.ErrorCode;
+import com.company.enrollment.users.domain.Users;
+import com.company.enrollment.users.repository.UserRepository;
+import org.springframework.stereotype.Service;
+
+@Service
+public class UserService {
+    private final UserRepository userRepository;
+
+    public UserService(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
+    // 유저 반환
+    public Users checkRole(Long userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new CustomException(ErrorCode.ACCESS_DENIED));
+    }
+}
