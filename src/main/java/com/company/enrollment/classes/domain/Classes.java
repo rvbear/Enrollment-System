@@ -56,4 +56,8 @@ public class Classes {
                 .user(user)
                 .build();
     }
+
+    public void updateStatus(ClassStatus classStatus) {
+        this.status = classStatus;
+    }
 }
