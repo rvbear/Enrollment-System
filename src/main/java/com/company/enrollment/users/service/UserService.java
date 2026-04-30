@@ -14,8 +14,8 @@ public class UserService {
         this.userRepository = userRepository;
     }
 
-    // 유저 반환
-    public Users checkRole(Long userId) {
+    // 유저 존재 여부 확인
+    public Users check(Long userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new CustomException(ErrorCode.ACCESS_DENIED));
     }
