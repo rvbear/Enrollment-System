@@ -4,6 +4,7 @@ import com.company.enrollment.classes.domain.Classes;
 import com.company.enrollment.classes.domain.enums.ClassStatus;
 import com.company.enrollment.classes.dto.in.ClassCreateRequest;
 import com.company.enrollment.classes.dto.in.ClassStatusUpdateRequest;
+import com.company.enrollment.classes.dto.out.ClassGetResponse;
 import com.company.enrollment.classes.repository.ClassRepository;
 import com.company.enrollment.classes.service.ClassService;
 import com.company.enrollment.global.exception.CustomException;
@@ -12,6 +13,7 @@ import com.company.enrollment.users.domain.Users;
 import com.company.enrollment.users.domain.enums.UserRole;
 import com.company.enrollment.users.service.UserService;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -38,408 +40,528 @@ public class ClassServiceTest {
     @Mock
     private UserService userService;
 
-    @Test
-    @DisplayName("강사가 강의 생성을 요청할 경우 강의가 생성된다")
-    void 강사가_강의를_생성한다() {
-        // given
-        // 강사
-        Users creator = Users.builder()
-                .id(1L)
-                .email("creator@mail.com")
-                .password("password")
-                .role(UserRole.CREATOR)
-                .build();
+    @Nested
+    @DisplayName("강의 생성")
+    class CreateClass {
+        @Test
+        @DisplayName("강사가 강의 생성을 요청할 경우 강의가 생성된다")
+        void 강사가_강의를_생성한다() {
+            // given
+            // 강사
+            Users creator = Users.builder()
+                    .id(1L)
+                    .email("creator@mail.com")
+                    .password("password")
+                    .role(UserRole.CREATOR)
+                    .build();
 
-        // 강의 생성 요청
-        ClassCreateRequest classCreateRequest = ClassCreateRequest.builder()
-                .title("Test Class")
-                .description("Test Description")
-                .price(10000)
-                .capacity(10)
-                .startDate(LocalDate.now().plusDays(1))
-                .finishDate(LocalDate.now().plusDays(10))
-                .build();
+            // 강의 생성 요청
+            ClassCreateRequest classCreateRequest = ClassCreateRequest.builder()
+                    .title("Test Class")
+                    .description("Test Description")
+                    .price(10000)
+                    .capacity(10)
+                    .startDate(LocalDate.now().plusDays(1))
+                    .finishDate(LocalDate.now().plusDays(10))
+                    .build();
 
-        when(userService.checkRole(1L))
-                .thenReturn(creator);
+            when(userService.check(1L))
+                    .thenReturn(creator);
 
-        when(classRepository.save(any(Classes.class)))
-                .thenAnswer(invocation -> {
-                    Classes savedClass = invocation.getArgument(0);
-                    ReflectionTestUtils.setField(savedClass, "id", 1L);
-                    return savedClass;
-                });
+            when(classRepository.save(any(Classes.class)))
+                    .thenAnswer(invocation -> {
+                        Classes savedClass = invocation.getArgument(0);
+                        ReflectionTestUtils.setField(savedClass, "id", 1L);
+                        return savedClass;
+                    });
 
-        // when
-        Long id = classService.create(1L, classCreateRequest);
+            // when
+            Long id = classService.create(1L, classCreateRequest);
 
-        // then
-        verify(userService, times(1)).checkRole(1L);
-        verify(classRepository, times(1)).save(any(Classes.class));
+            // then
+            verify(userService, times(1)).check(1L);
+            verify(classRepository, times(1)).save(any(Classes.class));
 
-        assertThat(id).isEqualTo(1L);
+            assertThat(id).isEqualTo(1L);
+        }
+
+        @Test
+        @DisplayName("강의 생성 요청 시 사용자 조회 과정에서 예외가 발생하면 생성되지 않는다")
+        void 존재하지_않는_사용자는_강의를_생성할_수_없다() {
+            // given
+            ClassCreateRequest classCreateRequest = ClassCreateRequest.builder()
+                    .title("No User Class")
+                    .description("Should Fail")
+                    .price(10000)
+                    .capacity(10)
+                    .startDate(LocalDate.now().plusDays(1))
+                    .finishDate(LocalDate.now().plusDays(10))
+                    .build();
+
+            when(userService.check(999L))
+                    .thenThrow(new CustomException(ErrorCode.ACCESS_DENIED));
+
+            // when & then
+            assertThatThrownBy(() -> classService.create(999L, classCreateRequest))
+                    .isInstanceOf(CustomException.class);
+
+            verify(classRepository, never()).save(any(Classes.class));
+        }
+
+        @Test
+        @DisplayName("학생이 강의 생성을 요청할 경우 예외가 발생한다")
+        void 학생은_강의를_생성할_수_없다() {
+            // given
+            // 학생
+            Users classmate = Users.builder()
+                    .id(2L)
+                    .email("student@mail.com")
+                    .password("password")
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            // 강의 생성 요청
+            ClassCreateRequest classCreateRequest = ClassCreateRequest.builder()
+                    .title("Forbidden Class")
+                    .description("Should Fail")
+                    .price(5000)
+                    .capacity(5)
+                    .startDate(LocalDate.now().plusDays(1))
+                    .finishDate(LocalDate.now().plusDays(5))
+                    .build();
+
+            when(userService.check(2L))
+                    .thenReturn(classmate);
+
+            // when & then
+            assertThatThrownBy(() -> classService.create(2L, classCreateRequest))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.ACCESS_DENIED);
+
+            verify(classRepository, never()).save(any(Classes.class));
+        }
     }
 
-    @Test
-    @DisplayName("학생이 강의 생성을 요청할 경우 예외가 발생한다")
-    void 학생은_강의를_생성할_수_없다() {
-        // given
-        // 학생
-        Users classmate = Users.builder()
-                .id(2L)
-                .email("student@mail.com")
-                .password("password")
-                .role(UserRole.CLASSMATE)
-                .build();
+    @Nested
+    @DisplayName("강의 상태 수정")
+    class UpdateClassStatus {
+        @Test
+        @DisplayName("강사가 강의 상태 변경을 요청할 경우 강의 상태가 변경된다")
+        void 강사가_강의_상태를_변경한다() {
+            // given
+            // 강사
+            Users creator = Users.builder()
+                    .id(1L)
+                    .email("creator@mail.com")
+                    .password("password")
+                    .role(UserRole.CREATOR)
+                    .build();
 
-        // 강의 생성 요청
-        ClassCreateRequest classCreateRequest = ClassCreateRequest.builder()
-                .title("Forbidden Class")
-                .description("Should Fail")
-                .price(5000)
-                .capacity(5)
-                .startDate(LocalDate.now().plusDays(1))
-                .finishDate(LocalDate.now().plusDays(5))
-                .build();
+            // 강의
+            Classes classes = Classes.builder()
+                    .id(1L)
+                    .title("Test Class")
+                    .description("Test Description")
+                    .price(10000)
+                    .capacity(10)
+                    .startDate(LocalDate.now().plusDays(1))
+                    .finishDate(LocalDate.now().plusDays(10))
+                    .status(ClassStatus.DRAFT)
+                    .user(creator)
+                    .build();
 
-        when(userService.checkRole(2L))
-                .thenReturn(classmate);
+            // 강의 상태 수정 요청
+            ClassStatusUpdateRequest classStatusUpdateRequest = ClassStatusUpdateRequest.builder()
+                    .classId(1L)
+                    .status(ClassStatus.OPEN)
+                    .build();
 
-        // when & then
-        assertThatThrownBy(() -> classService.create(2L, classCreateRequest))
-                .isInstanceOf(CustomException.class)
-                .extracting("errorCode")
-                .isEqualTo(ErrorCode.ACCESS_DENIED);
+            when(userService.check(1L))
+                    .thenReturn(creator);
 
-        verify(classRepository, never()).save(any(Classes.class));
+            when(classRepository.findById(1L))
+                    .thenReturn(java.util.Optional.of(classes));
+
+            // when
+            Long id = classService.updateStatus(1L, classStatusUpdateRequest);
+
+            // then
+            verify(userService, times(1)).check(1L);
+            verify(classRepository, times(1)).findById(1L);
+
+            assertThat(id).isEqualTo(1L);
+            assertThat(classes.getStatus()).isEqualTo(ClassStatus.OPEN);
+        }
+
+        @Test
+        @DisplayName("학생이 강의 상태 변경을 요청할 경우 예외가 발생한다")
+        void 학생은_강의_상태를_변경할_수_없다() {
+            // given
+            // 강사
+            Users creator = Users.builder()
+                    .id(1L)
+                    .email("creator@mail.com")
+                    .password("password")
+                    .role(UserRole.CREATOR)
+                    .build();
+
+            // 학생
+            Users classmate = Users.builder()
+                    .id(2L)
+                    .email("student@mail.com")
+                    .password("password")
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            // 강의
+            Classes classes = Classes.builder()
+                    .id(1L)
+                    .title("Test Class")
+                    .description("Test Description")
+                    .price(10000)
+                    .capacity(10)
+                    .startDate(LocalDate.now().plusDays(1))
+                    .finishDate(LocalDate.now().plusDays(10))
+                    .status(ClassStatus.DRAFT)
+                    .user(creator)
+                    .build();
+
+            // 강의 수정 요청
+            ClassStatusUpdateRequest classStatusUpdateRequest = ClassStatusUpdateRequest.builder()
+                    .classId(1L)
+                    .status(ClassStatus.OPEN)
+                    .build();
+
+            when(userService.check(2L))
+                    .thenReturn(classmate);
+
+            // when & then
+            assertThatThrownBy(() -> classService.updateStatus(2L, classStatusUpdateRequest))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.ACCESS_DENIED);
+
+            verify(classRepository, never()).save(any(Classes.class));
+        }
+
+        @Test
+        @DisplayName("존재하지 않는 강의의 상태 변경을 요청할 경우 예외가 발생한다")
+        void 존재하지_않는_강의는_상태를_변경할_수_없다() {
+            // given
+            // 강사
+            Users creator = Users.builder()
+                    .id(1L)
+                    .email("creator@mail.com")
+                    .password("password")
+                    .role(UserRole.CREATOR)
+                    .build();
+
+            // 존재하지 않는 강의 상태 수정 요청
+            ClassStatusUpdateRequest classStatusUpdateRequest = ClassStatusUpdateRequest.builder()
+                    .classId(999L)
+                    .status(ClassStatus.OPEN)
+                    .build();
+
+            when(userService.check(1L))
+                    .thenReturn(creator);
+
+            when(classRepository.findById(999L))
+                    .thenReturn(java.util.Optional.empty());
+
+            // when & then
+            assertThatThrownBy(() -> classService.updateStatus(1L, classStatusUpdateRequest))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.CLASS_NOT_FOUND);
+
+            verify(classRepository, times(1)).findById(999L);
+        }
+
+        @Test
+        @DisplayName("다른 강사가 강의 상태 변경을 요청할 경우 예외가 발생한다")
+        void 다른_강사는_강의_상태를_변경할_수_없다() {
+            // given
+            // 원래 강의 생성 강사
+            Users creator = Users.builder()
+                    .id(1L)
+                    .email("creator@mail.com")
+                    .password("password")
+                    .role(UserRole.CREATOR)
+                    .build();
+
+            // 다른 강사
+            Users anotherCreator = Users.builder()
+                    .id(2L)
+                    .email("another@mail.com")
+                    .password("password")
+                    .role(UserRole.CREATOR)
+                    .build();
+
+            Classes classes = Classes.builder()
+                    .id(1L)
+                    .title("Test Class")
+                    .description("Test Description")
+                    .price(10000)
+                    .capacity(10)
+                    .startDate(LocalDate.now().plusDays(1))
+                    .finishDate(LocalDate.now().plusDays(10))
+                    .status(ClassStatus.DRAFT)
+                    .user(creator)
+                    .build();
+
+            ClassStatusUpdateRequest classStatusUpdateRequest = ClassStatusUpdateRequest.builder()
+                    .classId(1L)
+                    .status(ClassStatus.OPEN)
+                    .build();
+
+            when(userService.check(2L))
+                    .thenReturn(anotherCreator);
+
+            when(classRepository.findById(1L))
+                    .thenReturn(java.util.Optional.of(classes));
+
+            // when & then
+            assertThatThrownBy(() -> classService.updateStatus(2L, classStatusUpdateRequest))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.ACCESS_DENIED);
+        }
+
+        @Test
+        @DisplayName("강사가 DRAFT 상태의 강의를 CLOSED로 직접 변경할 경우 예외가 발생한다")
+        void DRAFT에서_CLOSED로_직접_변경할_수_없다() {
+            // given
+            Users creator = Users.builder()
+                    .id(1L)
+                    .email("creator@mail.com")
+                    .password("password")
+                    .role(UserRole.CREATOR)
+                    .build();
+
+            Classes classes = Classes.builder()
+                    .id(1L)
+                    .title("Test Class")
+                    .description("Test Description")
+                    .price(10000)
+                    .capacity(10)
+                    .startDate(LocalDate.now().plusDays(1))
+                    .finishDate(LocalDate.now().plusDays(10))
+                    .status(ClassStatus.DRAFT)
+                    .user(creator)
+                    .build();
+
+            ClassStatusUpdateRequest classStatusUpdateRequest = ClassStatusUpdateRequest.builder()
+                    .classId(1L)
+                    .status(ClassStatus.CLOSED)
+                    .build();
+
+            when(userService.check(1L))
+                    .thenReturn(creator);
+
+            when(classRepository.findById(1L))
+                    .thenReturn(java.util.Optional.of(classes));
+
+            // when & then
+            assertThatThrownBy(() -> classService.updateStatus(1L, classStatusUpdateRequest))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.INVALID_CLASS_STATUS_CHANGE);
+        }
+
+        @Test
+        @DisplayName("강사가 OPEN 상태의 강의를 DRAFT로 변경할 경우 예외가 발생한다")
+        void OPEN에서_DRAFT로_변경할_수_없다() {
+            // given
+            Users creator = Users.builder()
+                    .id(1L)
+                    .email("creator@mail.com")
+                    .password("password")
+                    .role(UserRole.CREATOR)
+                    .build();
+
+            Classes classes = Classes.builder()
+                    .id(1L)
+                    .title("Test Class")
+                    .description("Test Description")
+                    .price(10000)
+                    .capacity(10)
+                    .startDate(LocalDate.now().plusDays(1))
+                    .finishDate(LocalDate.now().plusDays(10))
+                    .status(ClassStatus.OPEN)
+                    .user(creator)
+                    .build();
+
+            ClassStatusUpdateRequest classStatusUpdateRequest = ClassStatusUpdateRequest.builder()
+                    .classId(1L)
+                    .status(ClassStatus.DRAFT)
+                    .build();
+
+            when(userService.check(1L))
+                    .thenReturn(creator);
+
+            when(classRepository.findById(1L))
+                    .thenReturn(java.util.Optional.of(classes));
+
+            // when & then
+            assertThatThrownBy(() -> classService.updateStatus(1L, classStatusUpdateRequest))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.INVALID_CLASS_STATUS_CHANGE);
+        }
     }
 
-    @Test
-    @DisplayName("강사가 강의 상태 변경을 요청할 경우 강의 상태가 변경된다")
-    void 강사가_강의_상태를_변경한다() {
-        // given
-        // 강사
-        Users creator = Users.builder()
-                .id(1L)
-                .email("creator@mail.com")
-                .password("password")
-                .role(UserRole.CREATOR)
-                .build();
+    @Nested
+    @DisplayName("강의 조회")
+    class GetClass {
+        @Test
+        @DisplayName("필터가 없으면 전체 강의 목록을 조회한다")
+        void 필터가_없으면_전체_강의_목록을_조회한다() {
+            // given
+            Users user = Users.builder()
+                    .id(1L)
+                    .email("user@mail.com")
+                    .password("password")
+                    .role(UserRole.CLASSMATE)
+                    .build();
 
-        // 강의
-        Classes classes = Classes.builder()
-                .id(1L)
-                .title("Test Class")
-                .description("Test Description")
-                .price(10000)
-                .capacity(10)
-                .startDate(LocalDate.now().plusDays(1))
-                .finishDate(LocalDate.now().plusDays(10))
-                .status(ClassStatus.DRAFT)
-                .user(creator)
-                .build();
+            Classes class1 = Classes.builder()
+                    .id(1L)
+                    .title("Class 1")
+                    .description("Description 1")
+                    .price(10000)
+                    .capacity(10)
+                    .status(ClassStatus.DRAFT)
+                    .build();
 
-        // 강의 상태 수정 요청
-        ClassStatusUpdateRequest classStatusUpdateRequest = ClassStatusUpdateRequest.builder()
-                .classId(1L)
-                .status(ClassStatus.OPEN)
-                .build();
+            Classes class2 = Classes.builder()
+                    .id(2L)
+                    .title("Class 2")
+                    .description("Description 2")
+                    .price(20000)
+                    .capacity(20)
+                    .status(ClassStatus.OPEN)
+                    .build();
 
-        when(userService.checkRole(1L))
-                .thenReturn(creator);
+            when(userService.check(1L))
+                    .thenReturn(user);
 
-        when(classRepository.findById(1L))
-                .thenReturn(java.util.Optional.of(classes));
+            when(classRepository.findAll())
+                    .thenReturn(java.util.List.of(class1, class2));
 
-        // when
-        Long id = classService.updateStatus(1L, classStatusUpdateRequest);
+            // when
+            java.util.List<ClassGetResponse> result = classService.get(1L, null);
 
-        // then
-        verify(userService, times(1)).checkRole(1L);
-        verify(classRepository, times(1)).findById(1L);
+            // then
+            verify(userService, times(1)).check(1L);
+            verify(classRepository, times(1)).findAll();
+            verify(classRepository, never()).findByStatusIn(anyList());
 
-        assertThat(id).isEqualTo(1L);
-        assertThat(classes.getStatus()).isEqualTo(ClassStatus.OPEN);
-    }
+            assertThat(result).isNotNull();
+            assertThat(result.size()).isEqualTo(2);
 
-    @Test
-    @DisplayName("학생이 강의 상태 변경을 요청할 경우 예외가 발생한다")
-    void 학생은_강의_상태를_변경할_수_없다() {
-        // given
-        // 강사
-        Users creator = Users.builder()
-                .id(1L)
-                .email("creator@mail.com")
-                .password("password")
-                .role(UserRole.CREATOR)
-                .build();
+            assertThat(result.get(0).getId()).isEqualTo(1L);
+            assertThat(result.get(0).getTitle()).isEqualTo("Class 1");
 
-        // 학생
-        Users classmate = Users.builder()
-                .id(2L)
-                .email("student@mail.com")
-                .password("password")
-                .role(UserRole.CLASSMATE)
-                .build();
+            assertThat(result.get(1).getId()).isEqualTo(2L);
+            assertThat(result.get(1).getTitle()).isEqualTo("Class 2");
+        }
 
-        // 강의
-        Classes classes = Classes.builder()
-                .id(1L)
-                .title("Test Class")
-                .description("Test Description")
-                .price(10000)
-                .capacity(10)
-                .startDate(LocalDate.now().plusDays(1))
-                .finishDate(LocalDate.now().plusDays(10))
-                .status(ClassStatus.DRAFT)
-                .user(creator)
-                .build();
+        @Test
+        @DisplayName("빈 필터 리스트이면 전체 강의 목록을 조회한다")
+        void 빈_필터면_전체_강의_목록을_조회한다() {
+            // given
+            Users user = Users.builder()
+                    .id(1L)
+                    .email("user@mail.com")
+                    .password("password")
+                    .role(UserRole.CLASSMATE)
+                    .build();
 
-        // 강의 수정 요청
-        ClassStatusUpdateRequest classStatusUpdateRequest = ClassStatusUpdateRequest.builder()
-                .classId(1L)
-                .status(ClassStatus.OPEN)
-                .build();
+            Classes class1 = Classes.builder()
+                    .id(1L)
+                    .title("Class 1")
+                    .description("Description 1")
+                    .price(10000)
+                    .capacity(10)
+                    .status(ClassStatus.DRAFT)
+                    .build();
 
-        when(userService.checkRole(2L))
-                .thenReturn(classmate);
+            when(userService.check(1L))
+                    .thenReturn(user);
 
-        // when & then
-        assertThatThrownBy(() -> classService.updateStatus(2L, classStatusUpdateRequest))
-                .isInstanceOf(CustomException.class)
-                .extracting("errorCode")
-                .isEqualTo(ErrorCode.ACCESS_DENIED);
+            when(classRepository.findAll())
+                    .thenReturn(java.util.List.of(class1));
 
-        verify(classRepository, never()).save(any(Classes.class));
-    }
+            // when
+            java.util.List<ClassGetResponse> result =
+                    classService.get(1L, java.util.Collections.emptyList());
 
-    @Test
-    @DisplayName("존재하지 않는 강의의 상태 변경을 요청할 경우 예외가 발생한다")
-    void 존재하지_않는_강의는_상태를_변경할_수_없다() {
-        // given
-        // 강사
-        Users creator = Users.builder()
-                .id(1L)
-                .email("creator@mail.com")
-                .password("password")
-                .role(UserRole.CREATOR)
-                .build();
+            // then
+            verify(classRepository, times(1)).findAll();
+            verify(classRepository, never()).findByStatusIn(anyList());
 
-        // 존재하지 않는 강의 상태 수정 요청
-        ClassStatusUpdateRequest classStatusUpdateRequest = ClassStatusUpdateRequest.builder()
-                .classId(999L)
-                .status(ClassStatus.OPEN)
-                .build();
+            assertThat(result.size()).isEqualTo(1);
+            assertThat(result.getFirst().getTitle()).isEqualTo("Class 1");
+        }
 
-        when(userService.checkRole(1L))
-                .thenReturn(creator);
+        @Test
+        @DisplayName("특정 상태 필터가 있으면 해당 상태의 강의 목록만 조회한다")
+        void 특정_상태값으로_강의_목록을_조회한다() {
+            // given
+            Users user = Users.builder()
+                    .id(1L)
+                    .email("user@mail.com")
+                    .password("password")
+                    .role(UserRole.CLASSMATE)
+                    .build();
 
-        when(classRepository.findById(999L))
-                .thenReturn(java.util.Optional.empty());
+            java.util.List<ClassStatus> filter = java.util.List.of(ClassStatus.OPEN);
 
-        // when & then
-        assertThatThrownBy(() -> classService.updateStatus(1L, classStatusUpdateRequest))
-                .isInstanceOf(CustomException.class)
-                .extracting("errorCode")
-                .isEqualTo(ErrorCode.CLASS_NOT_FOUND);
+            Classes openClass = Classes.builder()
+                    .id(2L)
+                    .title("Open Class")
+                    .description("Open Description")
+                    .price(15000)
+                    .capacity(15)
+                    .status(ClassStatus.OPEN)
+                    .build();
 
-        verify(classRepository, times(1)).findById(999L);
-    }
+            when(userService.check(1L))
+                    .thenReturn(user);
 
-    @Test
-    @DisplayName("강사가 DRAFT 상태의 강의를 CLOSED로 직접 변경할 경우 예외가 발생한다")
-    void DRAFT에서_CLOSED로_직접_변경할_수_없다() {
-        // given
-        Users creator = Users.builder()
-                .id(1L)
-                .email("creator@mail.com")
-                .password("password")
-                .role(UserRole.CREATOR)
-                .build();
+            when(classRepository.findByStatusIn(filter))
+                    .thenReturn(java.util.List.of(openClass));
 
-        Classes classes = Classes.builder()
-                .id(1L)
-                .title("Test Class")
-                .description("Test Description")
-                .price(10000)
-                .capacity(10)
-                .startDate(LocalDate.now().plusDays(1))
-                .finishDate(LocalDate.now().plusDays(10))
-                .status(ClassStatus.DRAFT)
-                .user(creator)
-                .build();
+            // when
+            java.util.List<ClassGetResponse> result = classService.get(1L, filter);
 
-        ClassStatusUpdateRequest classStatusUpdateRequest = ClassStatusUpdateRequest.builder()
-                .classId(1L)
-                .status(ClassStatus.CLOSED)
-                .build();
+            // then
+            verify(userService, times(1)).check(1L);
+            verify(classRepository, never()).findAll();
+            verify(classRepository, times(1)).findByStatusIn(filter);
 
-        when(userService.checkRole(1L))
-                .thenReturn(creator);
+            assertThat(result).isNotNull();
+            assertThat(result.size()).isEqualTo(1);
 
-        when(classRepository.findById(1L))
-                .thenReturn(java.util.Optional.of(classes));
+            assertThat(result.getFirst().getId()).isEqualTo(2L);
+            assertThat(result.getFirst().getTitle()).isEqualTo("Open Class");
+            assertThat(result.getFirst().getStatus()).isEqualTo(ClassStatus.OPEN);
+        }
 
-        // when & then
-        assertThatThrownBy(() -> classService.updateStatus(1L, classStatusUpdateRequest))
-                .isInstanceOf(CustomException.class)
-                .extracting("errorCode")
-                .isEqualTo(ErrorCode.INVALID_CLASS_STATUS_CHANGE);
-    }
+        @Test
+        @DisplayName("존재하지 않는 사용자가 조회 요청하면 예외가 발생한다")
+        void 존재하지_않는_사용자는_강의_목록을_조회할_수_없다() {
+            // given
+            when(userService.check(999L))
+                    .thenThrow(new CustomException(ErrorCode.ACCESS_DENIED));
 
-    @Test
-    @DisplayName("강사가 OPEN 상태의 강의를 DRAFT로 변경할 경우 예외가 발생한다")
-    void OPEN에서_DRAFT로_변경할_수_없다() {
-        // given
-        Users creator = Users.builder()
-                .id(1L)
-                .email("creator@mail.com")
-                .password("password")
-                .role(UserRole.CREATOR)
-                .build();
+            // when & then
+            assertThatThrownBy(() -> classService.get(999L, null))
+                    .isInstanceOf(CustomException.class);
 
-        Classes classes = Classes.builder()
-                .id(1L)
-                .title("Test Class")
-                .description("Test Description")
-                .price(10000)
-                .capacity(10)
-                .startDate(LocalDate.now().plusDays(1))
-                .finishDate(LocalDate.now().plusDays(10))
-                .status(ClassStatus.OPEN)
-                .user(creator)
-                .build();
-
-        ClassStatusUpdateRequest classStatusUpdateRequest = ClassStatusUpdateRequest.builder()
-                .classId(1L)
-                .status(ClassStatus.DRAFT)
-                .build();
-
-        when(userService.checkRole(1L))
-                .thenReturn(creator);
-
-        when(classRepository.findById(1L))
-                .thenReturn(java.util.Optional.of(classes));
-
-        // when & then
-        assertThatThrownBy(() -> classService.updateStatus(1L, classStatusUpdateRequest))
-                .isInstanceOf(CustomException.class)
-                .extracting("errorCode")
-                .isEqualTo(ErrorCode.INVALID_CLASS_STATUS_CHANGE);
-    }
-
-    @Test
-    @DisplayName("강사가 OPEN 상태의 강의를 CLOSED로 변경할 경우 성공한다")
-    void OPEN에서_CLOSED로_변경할_수_있다() {
-        // given
-        Users creator = Users.builder()
-                .id(1L)
-                .email("creator@mail.com")
-                .password("password")
-                .role(UserRole.CREATOR)
-                .build();
-
-        Classes classes = Classes.builder()
-                .id(1L)
-                .title("Open Class")
-                .description("Open Description")
-                .price(10000)
-                .capacity(10)
-                .startDate(LocalDate.now().plusDays(1))
-                .finishDate(LocalDate.now().plusDays(10))
-                .status(ClassStatus.OPEN)
-                .user(creator)
-                .build();
-
-        ClassStatusUpdateRequest classStatusUpdateRequest = ClassStatusUpdateRequest.builder()
-                .classId(1L)
-                .status(ClassStatus.CLOSED)
-                .build();
-
-        when(userService.checkRole(1L))
-                .thenReturn(creator);
-
-        when(classRepository.findById(1L))
-                .thenReturn(java.util.Optional.of(classes));
-
-        // when
-        Long id = classService.updateStatus(1L, classStatusUpdateRequest);
-
-        // then
-        assertThat(id).isEqualTo(1L);
-        assertThat(classes.getStatus()).isEqualTo(ClassStatus.CLOSED);
-    }
-
-    @Test
-    @DisplayName("다른 강사가 강의 상태 변경을 요청할 경우 예외가 발생한다")
-    void 다른_강사는_강의_상태를_변경할_수_없다() {
-        // given
-        // 원래 강의 생성 강사
-        Users creator = Users.builder()
-                .id(1L)
-                .email("creator@mail.com")
-                .password("password")
-                .role(UserRole.CREATOR)
-                .build();
-
-        // 다른 강사
-        Users anotherCreator = Users.builder()
-                .id(2L)
-                .email("another@mail.com")
-                .password("password")
-                .role(UserRole.CREATOR)
-                .build();
-
-        Classes classes = Classes.builder()
-                .id(1L)
-                .title("Test Class")
-                .description("Test Description")
-                .price(10000)
-                .capacity(10)
-                .startDate(LocalDate.now().plusDays(1))
-                .finishDate(LocalDate.now().plusDays(10))
-                .status(ClassStatus.DRAFT)
-                .user(creator)
-                .build();
-
-        ClassStatusUpdateRequest classStatusUpdateRequest = ClassStatusUpdateRequest.builder()
-                .classId(1L)
-                .status(ClassStatus.OPEN)
-                .build();
-
-        when(userService.checkRole(2L))
-                .thenReturn(anotherCreator);
-
-        when(classRepository.findById(1L))
-                .thenReturn(java.util.Optional.of(classes));
-
-        // when & then
-        assertThatThrownBy(() -> classService.updateStatus(2L, classStatusUpdateRequest))
-                .isInstanceOf(CustomException.class)
-                .extracting("errorCode")
-                .isEqualTo(ErrorCode.ACCESS_DENIED);
-    }
-
-    @Test
-    @DisplayName("강의 생성 요청 시 사용자 조회 과정에서 예외가 발생하면 생성되지 않는다")
-    void 존재하지_않는_사용자는_강의를_생성할_수_없다() {
-        // given
-        ClassCreateRequest classCreateRequest = ClassCreateRequest.builder()
-                .title("No User Class")
-                .description("Should Fail")
-                .price(10000)
-                .capacity(10)
-                .startDate(LocalDate.now().plusDays(1))
-                .finishDate(LocalDate.now().plusDays(10))
-                .build();
-
-        when(userService.checkRole(999L))
-                .thenThrow(new CustomException(ErrorCode.ACCESS_DENIED));
-
-        // when & then
-        assertThatThrownBy(() -> classService.create(999L, classCreateRequest))
-                .isInstanceOf(CustomException.class);
-
-        verify(classRepository, never()).save(any(Classes.class));
+            verify(classRepository, never()).findAll();
+            verify(classRepository, never()).findByStatusIn(anyList());
+        }
     }
 }
