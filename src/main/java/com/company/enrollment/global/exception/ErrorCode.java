@@ -9,7 +9,6 @@ public enum ErrorCode {
     // AUTH
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "AUTH_001", "로그인이 필요합니다."),
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "AUTH_002", "접근 권한이 없습니다."),
-    FORBIDDEN_CLASS_CREATION(HttpStatus.FORBIDDEN, "AUTH_003", "학생 권한으로는 강의를 생성할 수 없습니다."),
 
     // USERS
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "USER_001", "사용자를 찾을 수 없습니다."),
@@ -19,6 +18,7 @@ public enum ErrorCode {
     CLASS_NOT_FOUND(HttpStatus.NOT_FOUND, "CLASS_001", "강의를 찾을 수 없습니다."),
     CLASS_ALREADY_CLOSED(HttpStatus.BAD_REQUEST, "CLASS_002", "이미 마감된 강의입니다."),
     CLASS_CAPACITY_FULL(HttpStatus.BAD_REQUEST, "CLASS_003", "정원이 초과되었습니다."),
+    INVALID_CLASS_STATUS_CHANGE(HttpStatus.BAD_REQUEST, "CLASS_004", "잘못된 상태 전환입니다."),
 
     // ENROLLMENTS
     ENROLLMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "ENROLLMENT_001", "수강 신청 정보를 찾을 수 없습니다."),
