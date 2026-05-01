@@ -2,6 +2,7 @@ package com.company.enrollment.services;
 
 import com.company.enrollment.classes.domain.Classes;
 import com.company.enrollment.classes.domain.enums.ClassStatus;
+import com.company.enrollment.classes.service.ClassCommonService;
 import com.company.enrollment.classes.service.ClassQueryService;
 import com.company.enrollment.enrollments.domain.Enrollments;
 import com.company.enrollment.enrollments.domain.enums.EnrollmentStatus;
@@ -24,6 +25,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
@@ -45,6 +47,9 @@ public class EnrollmentServiceTest {
 
     @Mock
     private ClassQueryService classQueryService;
+
+    @Mock
+    private ClassCommonService classCommonService;
 
     @Nested
     @DisplayName("수강 신청")
@@ -497,6 +502,211 @@ public class EnrollmentServiceTest {
                     .isEqualTo(ErrorCode.ACCESS_DENIED);
 
             assertThat(enrollment.getStatus()).isEqualTo(EnrollmentStatus.PENDING);
+        }
+    }
+
+    @Nested
+    @DisplayName("결제 취소")
+    class CancelEnrollment {
+        @Test
+        @DisplayName("PENDING 상태 수강 신청은 즉시 취소 가능하다")
+        void 결제전_수강신청은_취소할_수_있다() {
+            // given
+            Users classmate = Users.builder()
+                    .id(1L)
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            Users creator = Users.builder()
+                    .id(2L)
+                    .role(UserRole.CREATOR)
+                    .build();
+
+            Classes classes = Classes.builder()
+                    .id(10L)
+                    .status(ClassStatus.OPEN)
+                    .capacity(10)
+                    .startDate(LocalDate.now().plusDays(10))
+                    .user(creator)
+                    .build();
+
+            Enrollments enrollment = Enrollments.builder()
+                    .id(100L)
+                    .status(EnrollmentStatus.PENDING)
+                    .user(classmate)
+                    .classes(classes)
+                    .build();
+
+            when(userQueryService.check(1L)).thenReturn(classmate);
+            when(enrollmentRepository.findById(100L)).thenReturn(Optional.of(enrollment));
+
+            // when
+            Long result = enrollmentService.cancelEnrollment(1L, 100L);
+
+            // then
+            assertThat(result).isEqualTo(100L);
+            assertThat(enrollment.getStatus()).isEqualTo(EnrollmentStatus.CANCELLED);
+
+            verify(classCommonService, times(1)).reopenClassIfNeeded(classes);
+        }
+
+        @Test
+        @DisplayName("CONFIRMED 상태이며 강의 시작 3일 전 + 결제 5일 이내면 취소 가능하다")
+        void 결제후_조건내에서는_취소할_수_있다() {
+            // given
+            Users classmate = Users.builder()
+                    .id(1L)
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            Classes classes = Classes.builder()
+                    .id(10L)
+                    .status(ClassStatus.CLOSED)
+                    .capacity(10)
+                    .startDate(LocalDate.now().plusDays(7)) // 3일 전보다 여유
+                    .build();
+
+            Enrollments enrollment = Enrollments.builder()
+                    .id(100L)
+                    .status(EnrollmentStatus.CONFIRMED)
+                    .paidAt(LocalDateTime.now().minusDays(2)) // 5일 이내
+                    .user(classmate)
+                    .classes(classes)
+                    .build();
+
+            when(userQueryService.check(1L)).thenReturn(classmate);
+            when(enrollmentRepository.findById(100L)).thenReturn(Optional.of(enrollment));
+
+            // when
+            Long result = enrollmentService.cancelEnrollment(1L, 100L);
+
+            // then
+            assertThat(result).isEqualTo(100L);
+            assertThat(enrollment.getStatus()).isEqualTo(EnrollmentStatus.CANCELLED);
+
+            verify(classCommonService, times(1)).reopenClassIfNeeded(classes);
+        }
+
+        @Test
+        @DisplayName("이미 취소된 수강 신청은 다시 취소할 수 없다")
+        void 이미_취소된_신청은_재취소할_수_없다() {
+            // given
+            Users classmate = Users.builder()
+                    .id(1L)
+                    .build();
+
+            Enrollments enrollment = Enrollments.builder()
+                    .id(100L)
+                    .status(EnrollmentStatus.CANCELLED)
+                    .user(classmate)
+                    .build();
+
+            when(userQueryService.check(1L)).thenReturn(classmate);
+            when(enrollmentRepository.findById(100L)).thenReturn(Optional.of(enrollment));
+
+            // when & then
+            assertThatThrownBy(() -> enrollmentService.cancelEnrollment(1L, 100L))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.ALREADY_CANCELED);
+
+            verify(classCommonService, never()).reopenClassIfNeeded(any());
+        }
+
+        @Test
+        @DisplayName("다른 사용자의 수강 신청은 취소할 수 없다")
+        void 타인_수강신청은_취소할_수_없다() {
+            // given
+            Users requester = Users.builder()
+                    .id(1L)
+                    .build();
+
+            Users owner = Users.builder()
+                    .id(2L)
+                    .build();
+
+            Enrollments enrollment = Enrollments.builder()
+                    .id(100L)
+                    .status(EnrollmentStatus.PENDING)
+                    .user(owner)
+                    .build();
+
+            when(userQueryService.check(1L)).thenReturn(requester);
+            when(enrollmentRepository.findById(100L)).thenReturn(Optional.of(enrollment));
+
+            // when & then
+            assertThatThrownBy(() -> enrollmentService.cancelEnrollment(1L, 100L))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.ACCESS_DENIED);
+
+            verify(classCommonService, never()).reopenClassIfNeeded(any());
+        }
+
+        @Test
+        @DisplayName("결제 후 5일이 초과하면 취소할 수 없다")
+        void 결제후_5일초과시_취소불가() {
+            // given
+            Users classmate = Users.builder()
+                    .id(1L)
+                    .build();
+
+            Classes classes = Classes.builder()
+                    .id(10L)
+                    .startDate(LocalDate.now().plusDays(10))
+                    .build();
+
+            Enrollments enrollment = Enrollments.builder()
+                    .id(100L)
+                    .status(EnrollmentStatus.CONFIRMED)
+                    .paidAt(LocalDateTime.now().minusDays(6)) // 5일 초과
+                    .user(classmate)
+                    .classes(classes)
+                    .build();
+
+            when(userQueryService.check(1L)).thenReturn(classmate);
+            when(enrollmentRepository.findById(100L)).thenReturn(Optional.of(enrollment));
+
+            // when & then
+            assertThatThrownBy(() -> enrollmentService.cancelEnrollment(1L, 100L))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.CANCEL_PERIOD_EXPIRED);
+
+            verify(classCommonService, never()).reopenClassIfNeeded(any());
+        }
+
+        @Test
+        @DisplayName("강의 시작 3일 이내면 결제 완료 후 취소할 수 없다")
+        void 강의시작_3일이내면_취소불가() {
+            // given
+            Users classmate = Users.builder()
+                    .id(1L)
+                    .build();
+
+            Classes classes = Classes.builder()
+                    .id(10L)
+                    .startDate(LocalDate.now().plusDays(2)) // 3일 이내
+                    .build();
+
+            Enrollments enrollment = Enrollments.builder()
+                    .id(100L)
+                    .status(EnrollmentStatus.CONFIRMED)
+                    .paidAt(LocalDateTime.now().minusDays(1))
+                    .user(classmate)
+                    .classes(classes)
+                    .build();
+
+            when(userQueryService.check(1L)).thenReturn(classmate);
+            when(enrollmentRepository.findById(100L)).thenReturn(Optional.of(enrollment));
+
+            // when & then
+            assertThatThrownBy(() -> enrollmentService.cancelEnrollment(1L, 100L))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.CANCEL_PERIOD_EXPIRED);
+
+            verify(classCommonService, never()).reopenClassIfNeeded(any());
         }
     }
 }
