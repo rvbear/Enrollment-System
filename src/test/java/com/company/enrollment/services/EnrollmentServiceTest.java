@@ -7,6 +7,7 @@ import com.company.enrollment.classes.service.ClassQueryService;
 import com.company.enrollment.enrollments.domain.Enrollments;
 import com.company.enrollment.enrollments.domain.enums.EnrollmentStatus;
 import com.company.enrollment.enrollments.dto.in.EnrollmentCreateRequest;
+import com.company.enrollment.enrollments.dto.out.EnrollmentGetResponse;
 import com.company.enrollment.enrollments.repository.EnrollmentRepository;
 import com.company.enrollment.enrollments.service.EnrollmentCommandService;
 import com.company.enrollment.enrollments.service.EnrollmentQueryService;
@@ -27,10 +28,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
 
-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
-import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -1023,6 +1026,201 @@ public class EnrollmentServiceTest {
                     .isInstanceOf(CustomException.class)
                     .extracting("errorCode")
                     .isEqualTo(ErrorCode.CANCEL_PERIOD_EXPIRED);
+        }
+    }
+
+    @Nested
+    @DisplayName("수강 신청 목록 조회")
+    class GetEnrollmentsTest {
+
+        @Test
+        @DisplayName("존재하지 않는 유저면 예외가 발생한다")
+        void 존재하지_않는_유저는_수강신청_목록_조회시_예외가_발생한다() {
+            // given
+            when(userQueryService.check(999L))
+                    .thenThrow(new CustomException(ErrorCode.ACCESS_DENIED));
+
+            // when & then
+            assertThatThrownBy(() ->
+                    enrollmentService.getEnrollments(999L)
+            )
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.ACCESS_DENIED);
+
+            verify(enrollmentRepository, never())
+                    .findAllByUserIdOrderByAppliedAtDesc(anyLong());
+        }
+
+
+        @Test
+        @DisplayName("수강 신청 내역이 없으면 빈 리스트를 반환한다")
+        void 수강신청_내역이_없으면_빈리스트_반환한다() {
+            // given
+            Users user = Users.builder()
+                    .id(1L)
+                    .email("user@test.com")
+                    .build();
+
+            when(userQueryService.check(1L))
+                    .thenReturn(user);
+
+            when(enrollmentRepository.findAllByUserIdOrderByAppliedAtDesc(1L))
+                    .thenReturn(Collections.emptyList());
+
+            // when
+            List<EnrollmentGetResponse> result =
+                    enrollmentService.getEnrollments(1L);
+
+            // then
+            assertThat(result).isNotNull();
+            assertThat(result).isEmpty();
+
+            verify(userQueryService, times(1))
+                    .check(1L);
+
+            verify(enrollmentRepository, times(1))
+                    .findAllByUserIdOrderByAppliedAtDesc(1L);
+        }
+
+
+        @Test
+        @DisplayName("수강 신청 내역이 존재하면 신청일 최신순으로 반환한다")
+        void 수강신청_목록_조회시_신청일_최신순으로_반환한다() {
+            // given
+            Users user = Users.builder()
+                    .id(1L)
+                    .email("user@test.com")
+                    .build();
+
+            Classes class1 = Classes.builder()
+                    .id(101L)
+                    .title("Spring Boot")
+                    .price(10000)
+                    .capacity(10)
+                    .build();
+
+            Classes class2 = Classes.builder()
+                    .id(102L)
+                    .title("JPA")
+                    .price(20000)
+                    .capacity(20)
+                    .build();
+
+            Enrollments enrollment1 = Enrollments.builder()
+                    .id(1L)
+                    .user(user)
+                    .classes(class2)
+                    .status(EnrollmentStatus.CONFIRMED)
+                    .appliedAt(LocalDateTime.now().minusDays(1))
+                    .paidAt(LocalDateTime.now().minusHours(20))
+                    .build();
+
+            Enrollments enrollment2 = Enrollments.builder()
+                    .id(2L)
+                    .user(user)
+                    .classes(class1)
+                    .status(EnrollmentStatus.PENDING)
+                    .appliedAt(LocalDateTime.now().minusDays(3))
+                    .build();
+
+            List<Enrollments> enrollments =
+                    List.of(enrollment1, enrollment2);
+
+            when(userQueryService.check(1L))
+                    .thenReturn(user);
+
+            when(enrollmentRepository.findAllByUserIdOrderByAppliedAtDesc(1L))
+                    .thenReturn(enrollments);
+
+            // when
+            List<EnrollmentGetResponse> result =
+                    enrollmentService.getEnrollments(1L);
+
+            // then
+            assertThat(result).hasSize(2);
+
+            // 최신순 첫 번째
+            assertThat(result.get(0).getId()).isEqualTo(1L);
+            assertThat(result.get(0).getStatus())
+                    .isEqualTo(EnrollmentStatus.CONFIRMED);
+
+            // 두 번째
+            assertThat(result.get(1).getId()).isEqualTo(2L);
+            assertThat(result.get(1).getStatus())
+                    .isEqualTo(EnrollmentStatus.PENDING);
+
+            verify(userQueryService, times(1))
+                    .check(1L);
+
+            verify(enrollmentRepository, times(1))
+                    .findAllByUserIdOrderByAppliedAtDesc(1L);
+        }
+
+
+        @Test
+        @DisplayName("Repository 조회 결과가 여러 건이어도 모두 DTO 변환된다")
+        void 여러건_조회시_전체_DTO_변환된다() {
+            // given
+            Users user = Users.builder()
+                    .id(1L)
+                    .build();
+
+            Classes classes = Classes.builder()
+                    .id(100L)
+                    .title("Test Class")
+                    .price(5000)
+                    .capacity(5)
+                    .build();
+
+            List<Enrollments> enrollments = List.of(
+                    Enrollments.builder()
+                            .id(1L)
+                            .user(user)
+                            .classes(classes)
+                            .status(EnrollmentStatus.PENDING)
+                            .appliedAt(LocalDateTime.now().minusHours(1))
+                            .build(),
+
+                    Enrollments.builder()
+                            .id(2L)
+                            .user(user)
+                            .classes(classes)
+                            .status(EnrollmentStatus.CONFIRMED)
+                            .appliedAt(LocalDateTime.now().minusHours(2))
+                            .paidAt(LocalDateTime.now().minusHours(1))
+                            .build(),
+
+                    Enrollments.builder()
+                            .id(3L)
+                            .user(user)
+                            .classes(classes)
+                            .status(EnrollmentStatus.CANCELLED)
+                            .appliedAt(LocalDateTime.now().minusHours(3))
+                            .cancelledAt(LocalDateTime.now().minusHours(2))
+                            .build()
+            );
+
+            when(userQueryService.check(1L))
+                    .thenReturn(user);
+
+            when(enrollmentRepository.findAllByUserIdOrderByAppliedAtDesc(1L))
+                    .thenReturn(enrollments);
+
+            // when
+            List<EnrollmentGetResponse> result =
+                    enrollmentService.getEnrollments(1L);
+
+            // then
+            assertThat(result).hasSize(3);
+
+            assertThat(result)
+                    .extracting(EnrollmentGetResponse::getStatus)
+                    .containsExactly(
+                            EnrollmentStatus.PENDING,
+                            EnrollmentStatus.CONFIRMED,
+                            EnrollmentStatus.CANCELLED
+                    );
         }
     }
 }
