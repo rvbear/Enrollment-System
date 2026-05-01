@@ -29,6 +29,17 @@ public class EnrollmentController {
     }
 
     // 결제 확정
+    @PostMapping("/{enrollmentId}/confirm")
+    public ResponseEntity<Long> confirmEnrollment(
+            @RequestHeader("X-USER-ID") Long userId,
+            @PathVariable("enrollmentId") Long enrollmentId
+    ) {
+        Long confirmedEnrollmentId = enrollmentService.confirmEnrollment(userId, enrollmentId);
+
+        return ResponseEntity
+                .status(HttpStatus.OK)
+                .body(confirmedEnrollmentId);
+    }
 
     // 수강 취소
 

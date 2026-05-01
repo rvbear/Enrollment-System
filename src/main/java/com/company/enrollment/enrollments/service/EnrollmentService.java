@@ -87,4 +87,32 @@ public class EnrollmentService {
 
         return enrollment.getId();
     }
+
+    // 결제 확정
+    @Transactional
+    public Long confirmEnrollment(Long userId, Long enrollmentId) {
+        // 올바른 유저인지 확인
+        userQueryService.check(userId);
+
+        // 수강 신청 내역이 없을 경우 결제 불가능
+        Enrollments enrollment = enrollmentRepository.findById(enrollmentId)
+                .orElseThrow(() -> new CustomException(ErrorCode.ENROLLMENT_NOT_FOUND));
+
+        // 결제 요청자와 수강 신청자가 동일하지 않을 경우 결제 불가능
+        if (!enrollment.getUser().getId().equals(userId)) {
+            throw new CustomException(ErrorCode.ACCESS_DENIED);
+        }
+
+        // 이미 결제 했거나 취소했을 경우 결제 불가능
+        if (enrollment.getStatus() != EnrollmentStatus.PENDING) {
+            throw new CustomException(ErrorCode.INVALID_ENROLLMENT_STATUS_FOR_CONFIRM);
+        }
+
+        // TODO: 결제 로직 구성
+
+        // 결제 완료 후 결제 상태 변경
+        enrollment.confirm();
+
+        return enrollment.getId();
+    }
 }

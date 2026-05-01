@@ -25,6 +25,7 @@ public enum ErrorCode {
     ENROLLMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "ENROLLMENT_001", "수강 신청 정보를 찾을 수 없습니다."),
     ALREADY_ENROLLED(HttpStatus.CONFLICT, "ENROLLMENT_002", "이미 신청한 강의입니다."),
     CANCEL_PERIOD_EXPIRED(HttpStatus.BAD_REQUEST, "ENROLLMENT_003", "취소 가능 기간이 지났습니다."),
+    INVALID_ENROLLMENT_STATUS_FOR_CONFIRM(HttpStatus.BAD_REQUEST, "ENROLLMENT_004", "결제 가능한 상태가 아닙니다."),
 
     // COMMON
     INVALID_INPUT_VALUE(HttpStatus.BAD_REQUEST, "COMMON_001", "잘못된 요청입니다."),

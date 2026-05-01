@@ -51,4 +51,9 @@ public class Enrollments {
                 .user(user)
                 .build();
     }
+
+    public void confirm() {
+        this.status = EnrollmentStatus.CONFIRMED;
+        this.paidAt = LocalDateTime.now();
+    }
 }
