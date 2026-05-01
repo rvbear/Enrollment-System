@@ -6,7 +6,8 @@ import lombok.Getter;
 public enum ClassStatus {
     DRAFT(0, "DRAFT"),
     OPEN(1, "OPEN"),
-    CLOSED(2, "CLOSED");
+    FULL(2, "FULL"),
+    CLOSED(3, "CLOSED");
 
     private final int num;
     private final String label;

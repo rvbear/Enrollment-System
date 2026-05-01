@@ -72,11 +72,11 @@ public class ClassService {
             throw new CustomException(ErrorCode.ACCESS_DENIED);
         }
 
-        // DRAFT -> OPEN -> CLOSED 순서의 수정이 아닌 경우 강의 상태 수정 불가능
-        int nextStatusNum = classes.getStatus().getNum() + 1;
+        // DRAFT -> OPEN -> FULL -> CLOSED 의 방향으로 수정이 아닌 경우 강의 상태 수정 불가능
         ClassStatus requestStatus = classStatusUpdateRequest.getStatus();
+        int nowStatusNum = classes.getStatus().getNum();
 
-        if (nextStatusNum != requestStatus.getNum()) {
+        if (nowStatusNum + 1 != requestStatus.getNum()) {
             throw new CustomException(ErrorCode.INVALID_CLASS_STATUS_CHANGE);
         }
 

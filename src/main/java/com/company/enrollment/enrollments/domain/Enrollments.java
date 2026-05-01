@@ -9,11 +9,7 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "enrollments",
-        uniqueConstraints = {
-            @UniqueConstraint(columnNames = {"class_id", "user_id"})
-        }
-)
+@Table(name = "enrollments")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
@@ -60,5 +56,10 @@ public class Enrollments {
     public void cancel() {
         this.status = EnrollmentStatus.CANCELLED;
         this.cancelledAt = LocalDateTime.now();
+    }
+
+    public void apply() {
+        this.status = EnrollmentStatus.PENDING;
+        this.paidAt = LocalDateTime.now();
     }
 }
