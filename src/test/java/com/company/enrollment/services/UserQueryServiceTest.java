@@ -5,7 +5,7 @@ import com.company.enrollment.global.exception.ErrorCode;
 import com.company.enrollment.users.domain.Users;
 import com.company.enrollment.users.domain.enums.UserRole;
 import com.company.enrollment.users.repository.UserRepository;
-import com.company.enrollment.users.service.UserService;
+import com.company.enrollment.users.service.UserQueryService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,9 +20,9 @@ import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
-public class UserServiceTest {
+public class UserQueryServiceTest {
     @InjectMocks
-    private UserService userService;
+    private UserQueryService userQueryService;
 
     @Mock
     private UserRepository userRepository;
@@ -42,7 +42,7 @@ public class UserServiceTest {
                 .thenReturn(Optional.of(user));
 
         // when
-        Users result = userService.check(1L);
+        Users result = userQueryService.check(1L);
 
         // then
         verify(userRepository, times(1)).findById(1L);
@@ -61,7 +61,7 @@ public class UserServiceTest {
                 .thenReturn(Optional.empty());
 
         // when & then
-        assertThatThrownBy(() -> userService.check(999L))
+        assertThatThrownBy(() -> userQueryService.check(999L))
                 .isInstanceOf(CustomException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.ACCESS_DENIED);

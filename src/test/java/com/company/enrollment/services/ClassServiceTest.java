@@ -4,14 +4,17 @@ import com.company.enrollment.classes.domain.Classes;
 import com.company.enrollment.classes.domain.enums.ClassStatus;
 import com.company.enrollment.classes.dto.in.ClassCreateRequest;
 import com.company.enrollment.classes.dto.in.ClassStatusUpdateRequest;
+import com.company.enrollment.classes.dto.out.ClassGetDetailResponse;
 import com.company.enrollment.classes.dto.out.ClassGetResponse;
 import com.company.enrollment.classes.repository.ClassRepository;
 import com.company.enrollment.classes.service.ClassService;
+import com.company.enrollment.enrollments.domain.enums.EnrollmentStatus;
+import com.company.enrollment.enrollments.service.EnrollmentQueryService;
 import com.company.enrollment.global.exception.CustomException;
 import com.company.enrollment.global.exception.ErrorCode;
 import com.company.enrollment.users.domain.Users;
 import com.company.enrollment.users.domain.enums.UserRole;
-import com.company.enrollment.users.service.UserService;
+import com.company.enrollment.users.service.UserQueryService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
@@ -38,7 +43,10 @@ public class ClassServiceTest {
     private ClassRepository classRepository;
 
     @Mock
-    private UserService userService;
+    private UserQueryService userQueryService;
+
+    @Mock
+    private EnrollmentQueryService enrollmentQueryService;
 
     @Nested
     @DisplayName("강의 생성")
@@ -65,7 +73,7 @@ public class ClassServiceTest {
                     .finishDate(LocalDate.now().plusDays(10))
                     .build();
 
-            when(userService.check(1L))
+            when(userQueryService.check(1L))
                     .thenReturn(creator);
 
             when(classRepository.save(any(Classes.class)))
@@ -79,7 +87,7 @@ public class ClassServiceTest {
             Long id = classService.create(1L, classCreateRequest);
 
             // then
-            verify(userService, times(1)).check(1L);
+            verify(userQueryService, times(1)).check(1L);
             verify(classRepository, times(1)).save(any(Classes.class));
 
             assertThat(id).isEqualTo(1L);
@@ -98,7 +106,7 @@ public class ClassServiceTest {
                     .finishDate(LocalDate.now().plusDays(10))
                     .build();
 
-            when(userService.check(999L))
+            when(userQueryService.check(999L))
                     .thenThrow(new CustomException(ErrorCode.ACCESS_DENIED));
 
             // when & then
@@ -130,7 +138,7 @@ public class ClassServiceTest {
                     .finishDate(LocalDate.now().plusDays(5))
                     .build();
 
-            when(userService.check(2L))
+            when(userQueryService.check(2L))
                     .thenReturn(classmate);
 
             // when & then
@@ -177,7 +185,7 @@ public class ClassServiceTest {
                     .status(ClassStatus.OPEN)
                     .build();
 
-            when(userService.check(1L))
+            when(userQueryService.check(1L))
                     .thenReturn(creator);
 
             when(classRepository.findById(1L))
@@ -187,7 +195,7 @@ public class ClassServiceTest {
             Long id = classService.updateStatus(1L, classStatusUpdateRequest);
 
             // then
-            verify(userService, times(1)).check(1L);
+            verify(userQueryService, times(1)).check(1L);
             verify(classRepository, times(1)).findById(1L);
 
             assertThat(id).isEqualTo(1L);
@@ -233,7 +241,7 @@ public class ClassServiceTest {
                     .status(ClassStatus.OPEN)
                     .build();
 
-            when(userService.check(2L))
+            when(userQueryService.check(2L))
                     .thenReturn(classmate);
 
             // when & then
@@ -263,7 +271,7 @@ public class ClassServiceTest {
                     .status(ClassStatus.OPEN)
                     .build();
 
-            when(userService.check(1L))
+            when(userQueryService.check(1L))
                     .thenReturn(creator);
 
             when(classRepository.findById(999L))
@@ -315,7 +323,7 @@ public class ClassServiceTest {
                     .status(ClassStatus.OPEN)
                     .build();
 
-            when(userService.check(2L))
+            when(userQueryService.check(2L))
                     .thenReturn(anotherCreator);
 
             when(classRepository.findById(1L))
@@ -356,7 +364,7 @@ public class ClassServiceTest {
                     .status(ClassStatus.CLOSED)
                     .build();
 
-            when(userService.check(1L))
+            when(userQueryService.check(1L))
                     .thenReturn(creator);
 
             when(classRepository.findById(1L))
@@ -397,7 +405,7 @@ public class ClassServiceTest {
                     .status(ClassStatus.DRAFT)
                     .build();
 
-            when(userService.check(1L))
+            when(userQueryService.check(1L))
                     .thenReturn(creator);
 
             when(classRepository.findById(1L))
@@ -443,7 +451,7 @@ public class ClassServiceTest {
                     .status(ClassStatus.OPEN)
                     .build();
 
-            when(userService.check(1L))
+            when(userQueryService.check(1L))
                     .thenReturn(user);
 
             when(classRepository.findAll())
@@ -453,7 +461,7 @@ public class ClassServiceTest {
             java.util.List<ClassGetResponse> result = classService.get(1L, null);
 
             // then
-            verify(userService, times(1)).check(1L);
+            verify(userQueryService, times(1)).check(1L);
             verify(classRepository, times(1)).findAll();
             verify(classRepository, never()).findByStatusIn(anyList());
 
@@ -487,7 +495,7 @@ public class ClassServiceTest {
                     .status(ClassStatus.DRAFT)
                     .build();
 
-            when(userService.check(1L))
+            when(userQueryService.check(1L))
                     .thenReturn(user);
 
             when(classRepository.findAll())
@@ -516,44 +524,53 @@ public class ClassServiceTest {
                     .role(UserRole.CLASSMATE)
                     .build();
 
-            java.util.List<ClassStatus> filter = java.util.List.of(ClassStatus.OPEN);
+            java.util.List<ClassStatus> filter = java.util.List.of(ClassStatus.OPEN, ClassStatus.DRAFT);
+
+            Classes draftClass = Classes.builder()
+                    .id(1L)
+                    .title("Draft Class")
+                    .description("Draft Description")
+                    .price(15000)
+                    .capacity(15)
+                    .status(ClassStatus.DRAFT)
+                    .build();
 
             Classes openClass = Classes.builder()
                     .id(2L)
                     .title("Open Class")
                     .description("Open Description")
-                    .price(15000)
-                    .capacity(15)
+                    .price(25000)
+                    .capacity(25)
                     .status(ClassStatus.OPEN)
                     .build();
 
-            when(userService.check(1L))
+            when(userQueryService.check(1L))
                     .thenReturn(user);
 
             when(classRepository.findByStatusIn(filter))
-                    .thenReturn(java.util.List.of(openClass));
+                    .thenReturn(java.util.List.of(draftClass, openClass));
 
             // when
             java.util.List<ClassGetResponse> result = classService.get(1L, filter);
 
             // then
-            verify(userService, times(1)).check(1L);
+            verify(userQueryService, times(1)).check(1L);
             verify(classRepository, never()).findAll();
             verify(classRepository, times(1)).findByStatusIn(filter);
 
             assertThat(result).isNotNull();
-            assertThat(result.size()).isEqualTo(1);
+            assertThat(result.size()).isEqualTo(2);
 
-            assertThat(result.getFirst().getId()).isEqualTo(2L);
-            assertThat(result.getFirst().getTitle()).isEqualTo("Open Class");
-            assertThat(result.getFirst().getStatus()).isEqualTo(ClassStatus.OPEN);
+            assertThat(result.getFirst().getId()).isEqualTo(1L);
+            assertThat(result.getFirst().getTitle()).isEqualTo("Draft Class");
+            assertThat(result.getFirst().getStatus()).isEqualTo(ClassStatus.DRAFT);
         }
 
         @Test
         @DisplayName("존재하지 않는 사용자가 조회 요청하면 예외가 발생한다")
         void 존재하지_않는_사용자는_강의_목록을_조회할_수_없다() {
             // given
-            when(userService.check(999L))
+            when(userQueryService.check(999L))
                     .thenThrow(new CustomException(ErrorCode.ACCESS_DENIED));
 
             // when & then
@@ -562,6 +579,162 @@ public class ClassServiceTest {
 
             verify(classRepository, never()).findAll();
             verify(classRepository, never()).findByStatusIn(anyList());
+        }
+    }
+
+    @Nested
+    @DisplayName("강의 상세 조회")
+    class GetClassDetail {
+        @Test
+        @DisplayName("유효한 유저가 존재하는 강의 상세 조회를 요청하면 상세 정보 반환에 성공한다")
+        void 유효한_유저가_강의_상세조회_요청시_상세_정보를_반환한다() {
+            // given
+            Users classmate = Users.builder()
+                    .id(1L)
+                    .email("student@mail.com")
+                    .password("password")
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            Users creator = Users.builder()
+                    .id(2L)
+                    .email("creator@mail.com")
+                    .password("password")
+                    .role(UserRole.CREATOR)
+                    .build();
+
+            Classes classes = Classes.builder()
+                    .id(10L)
+                    .title("Spring Boot Class")
+                    .description("Backend Basic")
+                    .price(10000)
+                    .capacity(20)
+                    .startDate(LocalDate.now().plusDays(1))
+                    .finishDate(LocalDate.now().plusDays(30))
+                    .status(ClassStatus.OPEN)
+                    .user(creator)
+                    .build();
+
+            when(userQueryService.check(1L)).thenReturn(classmate);
+
+            // 현재 서비스 코드 기준:
+            // classRepository.findById() 직접 사용
+            // 추후 classService.check()로 변경 시 이 부분 수정 필요
+            when(classRepository.findById(10L))
+                    .thenReturn(Optional.of(classes));
+
+            when(enrollmentQueryService.getCountByClassesIdAndStatusIn(
+                    eq(10L),
+                    eq(List.of(EnrollmentStatus.PENDING, EnrollmentStatus.CONFIRMED))
+            )).thenReturn(7);
+
+            // when
+            ClassGetDetailResponse response = classService.getDetail(1L, 10L);
+
+            // then
+            assertThat(response).isNotNull();
+            assertThat(response.getId()).isEqualTo(10L);
+            assertThat(response.getTitle()).isEqualTo("Spring Boot Class");
+            assertThat(response.getCapacity()).isEqualTo(20);
+
+            verify(userQueryService, times(1)).check(1L);
+            verify(classRepository, times(1)).findById(10L);
+            verify(enrollmentQueryService, times(1))
+                    .getCountByClassesIdAndStatusIn(
+                            eq(10L),
+                            eq(List.of(EnrollmentStatus.PENDING, EnrollmentStatus.CONFIRMED))
+                    );
+        }
+
+        @Test
+        @DisplayName("존재하지 않는 유저가 강의 상세 조회를 요청하면 예외가 발생한다")
+        void 존재하지_않는_유저는_강의_상세조회_불가능() {
+            // given
+            when(userQueryService.check(999L))
+                    .thenThrow(new CustomException(ErrorCode.ACCESS_DENIED));
+
+            // when & then
+            assertThatThrownBy(() -> classService.getDetail(999L, 10L))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.ACCESS_DENIED);
+
+            verify(classRepository, never()).findById(anyLong());
+            verify(enrollmentQueryService, never())
+                    .getCountByClassesIdAndStatusIn(anyLong(), anyList());
+        }
+
+        @Test
+        @DisplayName("존재하지 않는 강의 상세 조회 요청 시 예외가 발생한다")
+        void 존재하지_않는_강의는_상세조회를_할_수_없다() {
+            // given
+            Users classmate = Users.builder()
+                    .id(1L)
+                    .email("student@mail.com")
+                    .password("password")
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            when(userQueryService.check(1L)).thenReturn(classmate);
+
+            when(classRepository.findById(999L))
+                    .thenReturn(Optional.empty());
+
+            // when & then
+            assertThatThrownBy(() -> classService.getDetail(1L, 999L))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.CLASS_NOT_FOUND);
+
+            verify(userQueryService, times(1)).check(1L);
+            verify(classRepository, times(1)).findById(999L);
+
+            verify(enrollmentQueryService, never())
+                    .getCountByClassesIdAndStatusIn(anyLong(), anyList());
+        }
+
+        @Test
+        @DisplayName("현재 신청 인원은 PENDING, CONFIRMED 상태 기준으로 조회된다")
+        void 신청인원은_활성상태만_조회한다() {
+            // given
+            Users classmate = Users.builder()
+                    .id(1L)
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            Users creator = Users.builder()
+                    .id(2L)
+                    .role(UserRole.CREATOR)
+                    .build();
+
+            Classes classes = Classes.builder()
+                    .id(10L)
+                    .title("Data Structure")
+                    .description("Algorithm")
+                    .price(15000)
+                    .capacity(30)
+                    .status(ClassStatus.OPEN)
+                    .user(creator)
+                    .build();
+
+            when(userQueryService.check(1L)).thenReturn(classmate);
+            when(classRepository.findById(10L))
+                    .thenReturn(Optional.of(classes));
+
+            when(enrollmentQueryService.getCountByClassesIdAndStatusIn(
+                    eq(10L),
+                    eq(List.of(EnrollmentStatus.PENDING, EnrollmentStatus.CONFIRMED))
+            )).thenReturn(12);
+
+            // when
+            classService.getDetail(1L, 10L);
+
+            // then
+            verify(enrollmentQueryService, times(1))
+                    .getCountByClassesIdAndStatusIn(
+                            eq(10L),
+                            eq(List.of(EnrollmentStatus.PENDING, EnrollmentStatus.CONFIRMED))
+                    );
         }
     }
 }
