@@ -648,7 +648,7 @@ public class ClassServiceTest {
 
         @Test
         @DisplayName("존재하지 않는 유저가 강의 상세 조회를 요청하면 예외가 발생한다")
-        void 존재하지_않는_유저는_강의_상세조회_불가능() {
+        void 존재하지_않는_유저는_강의_상세조회시_예외가_발생한다() {
             // given
             when(userQueryService.check(999L))
                     .thenThrow(new CustomException(ErrorCode.ACCESS_DENIED));

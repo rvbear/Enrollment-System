@@ -7,7 +7,8 @@ import com.company.enrollment.classes.service.ClassQueryService;
 import com.company.enrollment.enrollments.domain.Enrollments;
 import com.company.enrollment.enrollments.domain.enums.EnrollmentStatus;
 import com.company.enrollment.enrollments.dto.in.EnrollmentCreateRequest;
-import com.company.enrollment.enrollments.dto.out.EnrollmentGetResponse;
+import com.company.enrollment.enrollments.dto.out.EnrollmentGetByClassResponse;
+import com.company.enrollment.enrollments.dto.out.EnrollmentGetByUserResponse;
 import com.company.enrollment.enrollments.repository.EnrollmentRepository;
 import com.company.enrollment.enrollments.service.EnrollmentCommandService;
 import com.company.enrollment.enrollments.service.EnrollmentQueryService;
@@ -1031,7 +1032,7 @@ public class EnrollmentServiceTest {
 
     @Nested
     @DisplayName("수강 신청 목록 조회")
-    class GetEnrollmentsTest {
+    class GetEnrollments {
 
         @Test
         @DisplayName("존재하지 않는 유저면 예외가 발생한다")
@@ -1042,7 +1043,7 @@ public class EnrollmentServiceTest {
 
             // when & then
             assertThatThrownBy(() ->
-                    enrollmentService.getEnrollments(999L)
+                    enrollmentService.getEnrollmentsByUser(999L)
             )
                     .isInstanceOf(CustomException.class)
                     .extracting("errorCode")
@@ -1069,8 +1070,8 @@ public class EnrollmentServiceTest {
                     .thenReturn(Collections.emptyList());
 
             // when
-            List<EnrollmentGetResponse> result =
-                    enrollmentService.getEnrollments(1L);
+            List<EnrollmentGetByUserResponse> result =
+                    enrollmentService.getEnrollmentsByUser(1L);
 
             // then
             assertThat(result).isNotNull();
@@ -1134,8 +1135,8 @@ public class EnrollmentServiceTest {
                     .thenReturn(enrollments);
 
             // when
-            List<EnrollmentGetResponse> result =
-                    enrollmentService.getEnrollments(1L);
+            List<EnrollmentGetByUserResponse> result =
+                    enrollmentService.getEnrollmentsByUser(1L);
 
             // then
             assertThat(result).hasSize(2);
@@ -1208,18 +1209,197 @@ public class EnrollmentServiceTest {
                     .thenReturn(enrollments);
 
             // when
-            List<EnrollmentGetResponse> result =
-                    enrollmentService.getEnrollments(1L);
+            List<EnrollmentGetByUserResponse> result =
+                    enrollmentService.getEnrollmentsByUser(1L);
 
             // then
             assertThat(result).hasSize(3);
 
             assertThat(result)
-                    .extracting(EnrollmentGetResponse::getStatus)
+                    .extracting(EnrollmentGetByUserResponse::getStatus)
                     .containsExactly(
                             EnrollmentStatus.PENDING,
                             EnrollmentStatus.CONFIRMED,
                             EnrollmentStatus.CANCELLED
+                    );
+        }
+    }
+
+    @Nested
+    @DisplayName("강의별 수강생 목록 조회")
+    class GetEnrollmentsByClass {
+
+        @Test
+        @DisplayName("강사는 자신이 만든 강의의 결제 완료된 수강생 목록을 강의별로 조회할 수 있다")
+        void 강사는_강의별_수강생_목록을_조회할_수_있다() {
+            // given
+            Users creator = Users.builder()
+                    .id(1L)
+                    .email("creator@mail.com")
+                    .password("password")
+                    .role(UserRole.CREATOR)
+                    .build();
+
+            Users student1 = Users.builder()
+                    .id(2L)
+                    .email("student1@mail.com")
+                    .password("password")
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            Users student2 = Users.builder()
+                    .id(3L)
+                    .email("student2@mail.com")
+                    .password("password")
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            Classes class1 = Classes.builder()
+                    .id(10L)
+                    .title("Java Class")
+                    .user(creator)
+                    .status(ClassStatus.OPEN)
+                    .capacity(10)
+                    .price(10000)
+                    .startDate(LocalDate.now().plusDays(5))
+                    .finishDate(LocalDate.now().plusDays(10))
+                    .build();
+
+            Classes class2 = Classes.builder()
+                    .id(20L)
+                    .title("Spring Class")
+                    .user(creator)
+                    .status(ClassStatus.OPEN)
+                    .capacity(10)
+                    .price(20000)
+                    .startDate(LocalDate.now().plusDays(5))
+                    .finishDate(LocalDate.now().plusDays(10))
+                    .build();
+
+            Enrollments enrollment1 = Enrollments.builder()
+                    .id(100L)
+                    .user(student1)
+                    .classes(class1)
+                    .status(EnrollmentStatus.CONFIRMED)
+                    .appliedAt(LocalDateTime.now().minusHours(3))
+                    .build();
+
+            Enrollments enrollment2 = Enrollments.builder()
+                    .id(101L)
+                    .user(student2)
+                    .classes(class1)
+                    .status(EnrollmentStatus.CONFIRMED)
+                    .appliedAt(LocalDateTime.now().minusHours(2))
+                    .build();
+
+            Enrollments enrollment3 = Enrollments.builder()
+                    .id(102L)
+                    .user(student1)
+                    .classes(class2)
+                    .status(EnrollmentStatus.CONFIRMED)
+                    .appliedAt(LocalDateTime.now().minusHours(1))
+                    .build();
+
+            when(userQueryService.check(1L))
+                    .thenReturn(creator);
+
+            when(enrollmentRepository
+                    .findAllByClassesUserIdAndStatusOrderByAppliedAtDesc(
+                            1L,
+                            EnrollmentStatus.CONFIRMED
+                    ))
+                    .thenReturn(List.of(
+                            enrollment3,
+                            enrollment2,
+                            enrollment1
+                    ));
+
+            // when
+            List<EnrollmentGetByClassResponse> result =
+                    enrollmentService.getEnrollmentsByClass(1L);
+
+            // then
+            assertThat(result).hasSize(2);
+
+            // 최신 신청 순서 기준 class2 먼저
+            assertThat(result.get(0).getClassId()).isEqualTo(20L);
+            assertThat(result.get(0).getClassTitle()).isEqualTo("Spring Class");
+            assertThat(result.get(0).getClassMateList()).hasSize(1);
+
+            assertThat(result.get(1).getClassId()).isEqualTo(10L);
+            assertThat(result.get(1).getClassTitle()).isEqualTo("Java Class");
+            assertThat(result.get(1).getClassMateList()).hasSize(2);
+
+            verify(userQueryService, times(1)).check(1L);
+            verify(enrollmentRepository, times(1))
+                    .findAllByClassesUserIdAndStatusOrderByAppliedAtDesc(
+                            1L,
+                            EnrollmentStatus.CONFIRMED
+                    );
+        }
+
+        @Test
+        @DisplayName("학생은 강의별 수강생 목록을 조회할 수 없다")
+        void 학생은_강의별_수강생_목록을_조회할_수_없다() {
+            // given
+            Users student = Users.builder()
+                    .id(2L)
+                    .email("student@mail.com")
+                    .password("password")
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            when(userQueryService.check(2L))
+                    .thenReturn(student);
+
+            // when & then
+            assertThatThrownBy(() ->
+                    enrollmentService.getEnrollmentsByClass(2L)
+            )
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.ACCESS_DENIED);
+
+            verify(enrollmentRepository, never())
+                    .findAllByClassesUserIdAndStatusOrderByAppliedAtDesc(
+                            anyLong(),
+                            any()
+                    );
+        }
+
+        @Test
+        @DisplayName("강사가 만든 강의에 결제 완료된 수강생이 없으면 빈 리스트를 반환한다")
+        void 결제완료된_수강생이_없으면_빈리스트를_반환한다() {
+            // given
+            Users creator = Users.builder()
+                    .id(1L)
+                    .email("creator@mail.com")
+                    .password("password")
+                    .role(UserRole.CREATOR)
+                    .build();
+
+            when(userQueryService.check(1L))
+                    .thenReturn(creator);
+
+            when(enrollmentRepository
+                    .findAllByClassesUserIdAndStatusOrderByAppliedAtDesc(
+                            1L,
+                            EnrollmentStatus.CONFIRMED
+                    ))
+                    .thenReturn(Collections.emptyList());
+
+            // when
+            List<EnrollmentGetByClassResponse> result =
+                    enrollmentService.getEnrollmentsByClass(1L);
+
+            // then
+            assertThat(result).isEmpty();
+
+            verify(userQueryService, times(1)).check(1L);
+            verify(enrollmentRepository, times(1))
+                    .findAllByClassesUserIdAndStatusOrderByAppliedAtDesc(
+                            1L,
+                            EnrollmentStatus.CONFIRMED
                     );
         }
     }
