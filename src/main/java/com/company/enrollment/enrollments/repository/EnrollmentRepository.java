@@ -29,4 +29,6 @@ public interface EnrollmentRepository extends JpaRepository<Enrollments, Long> {
     Optional<Enrollments> findByIdForUpdate(@Param("enrollmentId") Long enrollmentId);
 
     Optional<Enrollments> findFirstByClassesIdAndStatusOrderByAppliedAtAsc(Long classId, EnrollmentStatus status);
+
+    List<Enrollments> findAllByUserIdOrderByAppliedAtDesc(Long userId);
 }

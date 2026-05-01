@@ -7,6 +7,7 @@ import com.company.enrollment.classes.service.ClassQueryService;
 import com.company.enrollment.enrollments.domain.Enrollments;
 import com.company.enrollment.enrollments.domain.enums.EnrollmentStatus;
 import com.company.enrollment.enrollments.dto.in.EnrollmentCreateRequest;
+import com.company.enrollment.enrollments.dto.out.EnrollmentGetResponse;
 import com.company.enrollment.enrollments.repository.EnrollmentRepository;
 import com.company.enrollment.global.exception.CustomException;
 import com.company.enrollment.global.exception.ErrorCode;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
 
 @Service
@@ -332,5 +334,17 @@ public class EnrollmentService {
 
         // 그 외에는 취소 불가능
         throw new CustomException(ErrorCode.CANCEL_PERIOD_EXPIRED);
+    }
+
+    // 유저별 수강신청 목록 조회
+    @Transactional(readOnly = true)
+    public List<EnrollmentGetResponse> getEnrollments(Long userId) {
+        // 올바른 유저인지 확인
+        userQueryService.check(userId);
+
+        return enrollmentRepository.findAllByUserIdOrderByAppliedAtDesc(userId)
+                .stream()
+                .map(EnrollmentGetResponse::from)
+                .toList();
     }
 }

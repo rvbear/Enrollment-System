@@ -1,10 +1,13 @@
 package com.company.enrollment.enrollments.controller;
 
 import com.company.enrollment.enrollments.dto.in.EnrollmentCreateRequest;
+import com.company.enrollment.enrollments.dto.out.EnrollmentGetResponse;
 import com.company.enrollment.enrollments.service.EnrollmentService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/v1/enrollments")
@@ -55,4 +58,14 @@ public class EnrollmentController {
     }
 
     // 내 수강 신청 목록 조회
+    @GetMapping
+    public ResponseEntity<List<EnrollmentGetResponse>> getEnrollments(
+            @RequestHeader("X-USER-ID") Long userId
+    ) {
+        List<EnrollmentGetResponse> getResponseList = enrollmentService.getEnrollments(userId);
+
+        return ResponseEntity
+                .status(HttpStatus.OK)
+                .body(getResponseList);
+    }
 }
