@@ -2,6 +2,7 @@ package com.company.enrollment.enrollments.service;
 
 import com.company.enrollment.classes.domain.Classes;
 import com.company.enrollment.classes.domain.enums.ClassStatus;
+import com.company.enrollment.classes.service.ClassCommonService;
 import com.company.enrollment.classes.service.ClassQueryService;
 import com.company.enrollment.enrollments.domain.Enrollments;
 import com.company.enrollment.enrollments.domain.enums.EnrollmentStatus;
@@ -16,6 +17,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -23,15 +25,18 @@ public class EnrollmentService {
     private final EnrollmentRepository enrollmentRepository;
     private final UserQueryService userQueryService;
     private final ClassQueryService classQueryService;
+    private final ClassCommonService classCommonService;
 
     public EnrollmentService(
             EnrollmentRepository enrollmentRepository,
             UserQueryService userQueryService,
-            ClassQueryService classQueryService
+            ClassQueryService classQueryService,
+            ClassCommonService classCommonService
     ) {
         this.enrollmentRepository = enrollmentRepository;
         this.userQueryService = userQueryService;
         this.classQueryService = classQueryService;
+        this.classCommonService = classCommonService;
     }
 
     // 수강신청
@@ -114,5 +119,69 @@ public class EnrollmentService {
         enrollment.confirm();
 
         return enrollment.getId();
+    }
+
+    // 수강신청 취소
+    @Transactional
+    public Long cancelEnrollment(Long userId, Long enrollmentId) {
+        // 올바른 유저인지 확인
+        userQueryService.check(userId);
+
+        // 수강 신청 내역이 없을 경우 취소 불가능
+        Enrollments enrollment = enrollmentRepository.findById(enrollmentId)
+                .orElseThrow(() -> new CustomException(ErrorCode.ENROLLMENT_NOT_FOUND));
+
+        // 결제 요청자와 수강 신청자가 동일하지 않을 경우 취소 불가능
+        if (!enrollment.getUser().getId().equals(userId)) {
+            throw new CustomException(ErrorCode.ACCESS_DENIED);
+        }
+
+        // 이미 취소된 신청 내역일 경우 에러 반환
+        if (enrollment.getStatus() == EnrollmentStatus.CANCELLED) {
+            throw new CustomException(ErrorCode.ALREADY_CANCELED);
+        }
+
+        Classes classes = enrollment.getClasses();
+
+        LocalDateTime now = LocalDateTime.now();
+
+        // startDate가 LocalDate이므로 시간 비교를 위해 자정 기준으로 변환
+        LocalDateTime classStartDateTime = classes.getStartDate().atStartOfDay();
+
+        // 결제 전(PENDING)일 경우 취소 가능
+        if (enrollment.getStatus() == EnrollmentStatus.PENDING) {
+            enrollment.cancel();
+
+            // 정원 마감으로 CLOSED 상태였고 취소로 여석이 생기면 OPEN 복구
+            classCommonService.reopenClassIfNeeded(classes);
+
+            return enrollment.getId();
+        }
+
+        // 결제 후(CONFIRMED)일 경우
+        if (enrollment.getStatus() == EnrollmentStatus.CONFIRMED) {
+
+            // 강의 시작 3일 전까지
+            boolean beforeThreeDays = now.isBefore(classStartDateTime.minusDays(3));
+
+            // 결제 완료 후 5일 이내
+            boolean withinFiveDays = enrollment.getPaidAt() != null
+                    && !now.isAfter(enrollment.getPaidAt().plusDays(5));
+
+            // 둘 다 만족할 경우 취소 가능
+            if (beforeThreeDays && withinFiveDays) {
+                // TODO: 결제 취소 로직 구성
+
+                enrollment.cancel();
+
+                // 정원 마감으로 CLOSED 상태였고 취소로 여석이 생기면 OPEN 복구
+                classCommonService.reopenClassIfNeeded(classes);
+
+                return enrollment.getId();
+            }
+        }
+
+        // 그 외에는 취소 불가능
+        throw new CustomException(ErrorCode.CANCEL_PERIOD_EXPIRED);
     }
 }

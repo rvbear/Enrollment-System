@@ -42,6 +42,17 @@ public class EnrollmentController {
     }
 
     // 수강 취소
+    @PostMapping("/{enrollmentId}/cancel")
+    public ResponseEntity<Long> cancelEnrollment(
+            @RequestHeader("X-USER-ID") Long userId,
+            @PathVariable("enrollmentId") Long enrollmentId
+    ) {
+        Long canceledEnrollmentId = enrollmentService.cancelEnrollment(userId, enrollmentId);
+
+        return ResponseEntity
+                .status(HttpStatus.OK)
+                .body(canceledEnrollmentId);
+    }
 
     // 내 수강 신청 목록 조회
 }

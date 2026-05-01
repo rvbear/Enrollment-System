@@ -56,4 +56,9 @@ public class Enrollments {
         this.status = EnrollmentStatus.CONFIRMED;
         this.paidAt = LocalDateTime.now();
     }
+
+    public void cancel() {
+        this.status = EnrollmentStatus.CANCELLED;
+        this.cancelledAt = LocalDateTime.now();
+    }
 }
