@@ -4,6 +4,7 @@ import com.company.enrollment.classes.domain.Classes;
 import com.company.enrollment.classes.domain.enums.ClassStatus;
 import com.company.enrollment.classes.service.ClassQueryService;
 import com.company.enrollment.enrollments.domain.Enrollments;
+import com.company.enrollment.enrollments.domain.enums.EnrollmentStatus;
 import com.company.enrollment.enrollments.dto.in.EnrollmentCreateRequest;
 import com.company.enrollment.enrollments.repository.EnrollmentRepository;
 import com.company.enrollment.enrollments.service.EnrollmentService;
@@ -23,6 +24,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
+import java.util.Optional;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
@@ -303,6 +305,198 @@ public class EnrollmentServiceTest {
                     .isInstanceOf(CustomException.class)
                     .extracting("errorCode")
                     .isEqualTo(ErrorCode.ALREADY_ENROLLED);
+        }
+    }
+
+    @Nested
+    @DisplayName("결제 확정")
+    class ConfirmEnrollment {
+        @Test
+        @DisplayName("학생이 본인의 PENDING 상태 수강 신청을 결제하면 CONFIRMED로 변경된다")
+        void 학생이_수강신청_결제를_확정한다() {
+            // given
+            Users classmate = Users.builder()
+                    .id(1L)
+                    .email("student@mail.com")
+                    .password("password")
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            Users creator = Users.builder()
+                    .id(2L)
+                    .email("creator@mail.com")
+                    .password("password")
+                    .role(UserRole.CREATOR)
+                    .build();
+
+            Classes classes = Classes.builder()
+                    .id(10L)
+                    .title("Spring Class")
+                    .description("Backend")
+                    .price(10000)
+                    .capacity(10)
+                    .status(ClassStatus.OPEN)
+                    .user(creator)
+                    .build();
+
+            Enrollments enrollment = Enrollments.builder()
+                    .id(100L)
+                    .status(EnrollmentStatus.PENDING)
+                    .classes(classes)
+                    .user(classmate)
+                    .build();
+
+            when(userQueryService.check(1L))
+                    .thenReturn(classmate);
+
+            when(enrollmentRepository.findById(100L))
+                    .thenReturn(Optional.of(enrollment));
+
+            // when
+            Long result = enrollmentService.confirmEnrollment(1L, 100L);
+
+            // then
+            assertThat(result).isEqualTo(100L);
+            assertThat(enrollment.getStatus()).isEqualTo(EnrollmentStatus.CONFIRMED);
+
+            verify(userQueryService, times(1)).check(1L);
+            verify(enrollmentRepository, times(1)).findById(100L);
+        }
+
+        @Test
+        @DisplayName("존재하지 않는 수강 신청 내역이면 결제할 수 없다")
+        void 존재하지_않는_수강신청은_결제할_수_없다() {
+            // given
+            Users classmate = Users.builder()
+                    .id(1L)
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            when(userQueryService.check(1L))
+                    .thenReturn(classmate);
+
+            when(enrollmentRepository.findById(999L))
+                    .thenReturn(Optional.empty());
+
+            // when & then
+            assertThatThrownBy(() -> enrollmentService.confirmEnrollment(1L, 999L))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.ENROLLMENT_NOT_FOUND);
+
+            verify(userQueryService, times(1)).check(1L);
+            verify(enrollmentRepository, times(1)).findById(999L);
+        }
+
+        @Test
+        @DisplayName("이미 결제 완료된 수강 신청은 다시 결제할 수 없다")
+        void 이미_결제완료된_수강신청은_재결제할_수_없다() {
+            // given
+            Users classmate = Users.builder()
+                    .id(1L)
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            Enrollments enrollment = Enrollments.builder()
+                    .id(100L)
+                    .status(EnrollmentStatus.CONFIRMED)
+                    .user(classmate)
+                    .build();
+
+            when(userQueryService.check(1L))
+                    .thenReturn(classmate);
+
+            when(enrollmentRepository.findById(100L))
+                    .thenReturn(Optional.of(enrollment));
+
+            // when & then
+            assertThatThrownBy(() -> enrollmentService.confirmEnrollment(1L, 100L))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.INVALID_ENROLLMENT_STATUS_FOR_CONFIRM);
+
+            assertThat(enrollment.getStatus()).isEqualTo(EnrollmentStatus.CONFIRMED);
+        }
+
+        @Test
+        @DisplayName("이미 취소된 수강 신청은 결제할 수 없다")
+        void 취소된_수강신청은_결제할_수_없다() {
+            // given
+            Users classmate = Users.builder()
+                    .id(1L)
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            Enrollments enrollment = Enrollments.builder()
+                    .id(100L)
+                    .status(EnrollmentStatus.CANCELLED)
+                    .user(classmate)
+                    .build();
+
+            when(userQueryService.check(1L))
+                    .thenReturn(classmate);
+
+            when(enrollmentRepository.findById(100L))
+                    .thenReturn(Optional.of(enrollment));
+
+            // when & then
+            assertThatThrownBy(() -> enrollmentService.confirmEnrollment(1L, 100L))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.INVALID_ENROLLMENT_STATUS_FOR_CONFIRM);
+
+            assertThat(enrollment.getStatus()).isEqualTo(EnrollmentStatus.CANCELLED);
+        }
+
+        @Test
+        @DisplayName("존재하지 않는 유저는 결제를 진행할 수 없다")
+        void 존재하지_않는_유저는_결제할_수_없다() {
+            // given
+            when(userQueryService.check(999L))
+                    .thenThrow(new CustomException(ErrorCode.ACCESS_DENIED));
+
+            // when & then
+            assertThatThrownBy(() -> enrollmentService.confirmEnrollment(999L, 100L))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.ACCESS_DENIED);
+
+            verify(enrollmentRepository, never()).findById(anyLong());
+        }
+
+        @Test
+        @DisplayName("본인이 아닌 다른 유저의 강의 결제를 진행할 수 없다")
+        void 본인_수강신청이_아닐_경우_결제할_수_없다() {
+            // given
+            Users requester = Users.builder()
+                    .id(1L)
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            Users owner = Users.builder()
+                    .id(2L)
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            Enrollments enrollment = Enrollments.builder()
+                    .id(100L)
+                    .status(EnrollmentStatus.PENDING)
+                    .user(owner) // 실제 신청자
+                    .build();
+
+            when(userQueryService.check(1L))
+                    .thenReturn(requester);
+
+            when(enrollmentRepository.findById(100L))
+                    .thenReturn(Optional.of(enrollment));
+
+            // when & then
+            assertThatThrownBy(() -> enrollmentService.confirmEnrollment(1L, 100L))
+                    .isInstanceOf(CustomException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.ACCESS_DENIED);
+
+            assertThat(enrollment.getStatus()).isEqualTo(EnrollmentStatus.PENDING);
         }
     }
 }
