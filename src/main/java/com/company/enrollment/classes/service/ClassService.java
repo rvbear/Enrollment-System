@@ -4,34 +4,42 @@ import com.company.enrollment.classes.domain.Classes;
 import com.company.enrollment.classes.domain.enums.ClassStatus;
 import com.company.enrollment.classes.dto.in.ClassCreateRequest;
 import com.company.enrollment.classes.dto.in.ClassStatusUpdateRequest;
+import com.company.enrollment.classes.dto.out.ClassGetDetailResponse;
 import com.company.enrollment.classes.dto.out.ClassGetResponse;
 import com.company.enrollment.classes.repository.ClassRepository;
+import com.company.enrollment.enrollments.domain.enums.EnrollmentStatus;
+import com.company.enrollment.enrollments.service.EnrollmentQueryService;
 import com.company.enrollment.global.exception.CustomException;
 import com.company.enrollment.global.exception.ErrorCode;
 import com.company.enrollment.users.domain.Users;
 import com.company.enrollment.users.domain.enums.UserRole;
-import com.company.enrollment.users.service.UserService;
+import com.company.enrollment.users.service.UserQueryService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @Service
 public class ClassService {
     private final ClassRepository classRepository;
-    private final UserService userService;
+    private final UserQueryService userQueryService;
+    private final EnrollmentQueryService enrollmentQueryService;
 
-    public ClassService(ClassRepository classRepository, UserService userService) {
+    public ClassService(
+            ClassRepository classRepository,
+            UserQueryService userQueryService,
+            EnrollmentQueryService enrollmentQueryService
+    ) {
         this.classRepository = classRepository;
-        this.userService = userService;
+        this.userQueryService = userQueryService;
+        this.enrollmentQueryService = enrollmentQueryService;
     }
 
     // 강의 생성
     @Transactional
     public Long create(Long userId, ClassCreateRequest classCreateRequest) {
         // 올바른 유저인지 확인
-        Users user = userService.check(userId);
+        Users user = userQueryService.check(userId);
 
         // 강사가 아닌 경우 강의 생성 불가능
         if (user.getRole() != UserRole.CREATOR) {
@@ -48,7 +56,7 @@ public class ClassService {
     @Transactional
     public Long updateStatus(Long userId, ClassStatusUpdateRequest classStatusUpdateRequest) {
         // 올바른 유저인지 확인
-        Users user = userService.check(userId);
+        Users user = userQueryService.check(userId);
 
         // 강사가 아닌 경우 강의 상태 수정 불가능
         if (user.getRole() != UserRole.CREATOR) {
@@ -73,7 +81,7 @@ public class ClassService {
         }
 
         // 강의 상태 수정
-        classes.updateStatus(classStatusUpdateRequest.getStatus());
+        classes.updateStatus(requestStatus);
 
         return classes.getId();
     }
@@ -82,7 +90,7 @@ public class ClassService {
     @Transactional(readOnly = true)
     public List<ClassGetResponse> get(Long userId, List<ClassStatus> filter) {
         // 올바른 유저인지 확인
-        userService.check(userId);
+        userQueryService.check(userId);
 
         List<Classes> classesList = (filter == null || filter.isEmpty())
                 ? classRepository.findAll()                 // filter가 없거나 비어있으면 전체 조회
@@ -91,5 +99,25 @@ public class ClassService {
         return classesList.stream()
                 .map(ClassGetResponse::from)
                 .toList();
+    }
+
+    // 강의 상세 조회
+    @Transactional(readOnly = true)
+    public ClassGetDetailResponse getDetail(Long userId, Long classId) {
+        // 올바른 유저인지 확인
+        Users users = userQueryService.check(userId);
+
+        // 강의 존재하지 않을 경우 강의 상세 조회 불가능
+        Classes classes = classRepository.findById(classId)
+                .orElseThrow(() -> new CustomException(ErrorCode.CLASS_NOT_FOUND));
+
+        // 현재 신청인원 계산
+        int currentNum = enrollmentQueryService.getCountByClassesIdAndStatusIn(
+                classes.getId(),
+                List.of(EnrollmentStatus.PENDING, EnrollmentStatus.CONFIRMED)
+        );
+
+        // 계산한 신청인원 기입
+        return ClassGetDetailResponse.from(users, classes, currentNum);
     }
 }

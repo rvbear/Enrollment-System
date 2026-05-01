@@ -7,10 +7,10 @@ import com.company.enrollment.users.repository.UserRepository;
 import org.springframework.stereotype.Service;
 
 @Service
-public class UserService {
+public class UserQueryService {
     private final UserRepository userRepository;
 
-    public UserService(UserRepository userRepository) {
+    public UserQueryService(UserRepository userRepository) {
         this.userRepository = userRepository;
     }
 

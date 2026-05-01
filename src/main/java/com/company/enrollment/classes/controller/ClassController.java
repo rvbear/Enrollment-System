@@ -3,6 +3,7 @@ package com.company.enrollment.classes.controller;
 import com.company.enrollment.classes.domain.enums.ClassStatus;
 import com.company.enrollment.classes.dto.in.ClassCreateRequest;
 import com.company.enrollment.classes.dto.in.ClassStatusUpdateRequest;
+import com.company.enrollment.classes.dto.out.ClassGetDetailResponse;
 import com.company.enrollment.classes.dto.out.ClassGetResponse;
 import com.company.enrollment.classes.service.ClassService;
 import org.springframework.http.HttpStatus;
@@ -48,7 +49,7 @@ public class ClassController {
     // 강의 목록 조회
     @GetMapping
     public ResponseEntity<List<ClassGetResponse>> getAllClasses(
-            @RequestHeader("X-USER_ID") Long userId,
+            @RequestHeader("X-USER-ID") Long userId,
             @RequestParam("filter") List<ClassStatus> filter
     ) {
         List<ClassGetResponse> responseList = classService.get(userId, filter);
@@ -56,5 +57,18 @@ public class ClassController {
         return ResponseEntity
                 .status(HttpStatus.OK)
                 .body(responseList);
+    }
+
+    // 강의 상세 조회
+    @GetMapping("/detail")
+    public ResponseEntity<ClassGetDetailResponse> getDetailClasses(
+            @RequestHeader("X-USER-ID") Long userId,
+            @RequestParam("classId") Long classId
+    ) {
+        ClassGetDetailResponse response = classService.getDetail(userId, classId);
+
+        return ResponseEntity
+                .status(HttpStatus.OK)
+                .body(response);
     }
 }

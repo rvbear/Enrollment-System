@@ -19,6 +19,7 @@ public enum ErrorCode {
     CLASS_ALREADY_CLOSED(HttpStatus.BAD_REQUEST, "CLASS_002", "이미 마감된 강의입니다."),
     CLASS_CAPACITY_FULL(HttpStatus.BAD_REQUEST, "CLASS_003", "정원이 초과되었습니다."),
     INVALID_CLASS_STATUS_CHANGE(HttpStatus.BAD_REQUEST, "CLASS_004", "잘못된 상태 전환입니다."),
+    CLASS_NOT_OPEN(HttpStatus.BAD_REQUEST, "CLASS_005", "해당 강의는 신청할 수 없습니다."),
 
     // ENROLLMENTS
     ENROLLMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "ENROLLMENT_001", "수강 신청 정보를 찾을 수 없습니다."),
