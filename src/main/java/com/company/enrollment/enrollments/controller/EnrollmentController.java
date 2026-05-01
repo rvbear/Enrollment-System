@@ -1,7 +1,8 @@
 package com.company.enrollment.enrollments.controller;
 
 import com.company.enrollment.enrollments.dto.in.EnrollmentCreateRequest;
-import com.company.enrollment.enrollments.dto.out.EnrollmentGetResponse;
+import com.company.enrollment.enrollments.dto.out.EnrollmentGetByClassResponse;
+import com.company.enrollment.enrollments.dto.out.EnrollmentGetByUserResponse;
 import com.company.enrollment.enrollments.service.EnrollmentService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -57,12 +58,24 @@ public class EnrollmentController {
                 .body(canceledEnrollmentId);
     }
 
-    // 내 수강 신청 목록 조회
-    @GetMapping
-    public ResponseEntity<List<EnrollmentGetResponse>> getEnrollments(
+    // 유저별 수강 신청 목록 조회
+    @GetMapping("/users")
+    public ResponseEntity<List<EnrollmentGetByUserResponse>> getEnrollmentsByUser(
             @RequestHeader("X-USER-ID") Long userId
     ) {
-        List<EnrollmentGetResponse> getResponseList = enrollmentService.getEnrollments(userId);
+        List<EnrollmentGetByUserResponse> getResponseList = enrollmentService.getEnrollmentsByUser(userId);
+
+        return ResponseEntity
+                .status(HttpStatus.OK)
+                .body(getResponseList);
+    }
+
+    // 강의별 수강생 목록 조회
+    @GetMapping("/classes")
+    public ResponseEntity<List<EnrollmentGetByClassResponse>> getEnrollmentsByClass(
+            @RequestHeader("X-USER-ID") Long userId
+    ) {
+        List<EnrollmentGetByClassResponse> getResponseList = enrollmentService.getEnrollmentsByClass(userId);
 
         return ResponseEntity
                 .status(HttpStatus.OK)

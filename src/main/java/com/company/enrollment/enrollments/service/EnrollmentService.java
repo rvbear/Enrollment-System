@@ -7,21 +7,24 @@ import com.company.enrollment.classes.service.ClassQueryService;
 import com.company.enrollment.enrollments.domain.Enrollments;
 import com.company.enrollment.enrollments.domain.enums.EnrollmentStatus;
 import com.company.enrollment.enrollments.dto.in.EnrollmentCreateRequest;
-import com.company.enrollment.enrollments.dto.out.EnrollmentGetResponse;
+import com.company.enrollment.enrollments.dto.out.EnrollmentGetByClassResponse;
+import com.company.enrollment.enrollments.dto.out.EnrollmentGetByUserResponse;
 import com.company.enrollment.enrollments.repository.EnrollmentRepository;
 import com.company.enrollment.global.exception.CustomException;
 import com.company.enrollment.global.exception.ErrorCode;
 import com.company.enrollment.users.domain.Users;
 import com.company.enrollment.users.domain.enums.UserRole;
 import com.company.enrollment.users.service.UserQueryService;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.apache.catalina.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 public class EnrollmentService {
@@ -338,13 +341,43 @@ public class EnrollmentService {
 
     // 유저별 수강신청 목록 조회
     @Transactional(readOnly = true)
-    public List<EnrollmentGetResponse> getEnrollments(Long userId) {
+    public List<EnrollmentGetByUserResponse> getEnrollmentsByUser(Long userId) {
         // 올바른 유저인지 확인
         userQueryService.check(userId);
 
         return enrollmentRepository.findAllByUserIdOrderByAppliedAtDesc(userId)
                 .stream()
-                .map(EnrollmentGetResponse::from)
+                .map(EnrollmentGetByUserResponse::from)
+                .toList();
+    }
+
+    // 강의별 수강생 목록 조회
+    @Transactional(readOnly = true)
+    public List<EnrollmentGetByClassResponse> getEnrollmentsByClass(Long userId) {
+        // 올바른 유저인지 확인
+        Users user = userQueryService.check(userId);
+
+        // 강사만 가능
+        if (user.getRole() != UserRole.CREATOR) {
+            throw new CustomException(ErrorCode.ACCESS_DENIED);
+        }
+
+        List<Enrollments> enrollments =
+                enrollmentRepository.findAllByClassesUserIdAndStatusOrderByAppliedAtDesc(
+                        userId,
+                        EnrollmentStatus.CONFIRMED
+                );
+
+        // classId 기준 그룹핑 후 강의별 응답 반환
+        return enrollments.stream()
+                .collect(Collectors.groupingBy(
+                        enrollment -> enrollment.getClasses().getId(),
+                        LinkedHashMap::new,
+                        Collectors.toList()
+                ))
+                .values()
+                .stream()
+                .map(EnrollmentGetByClassResponse::from)
                 .toList();
     }
 }

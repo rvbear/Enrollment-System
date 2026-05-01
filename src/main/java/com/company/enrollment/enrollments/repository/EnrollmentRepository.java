@@ -4,6 +4,7 @@ import com.company.enrollment.classes.domain.Classes;
 import com.company.enrollment.enrollments.domain.Enrollments;
 import com.company.enrollment.enrollments.domain.enums.EnrollmentStatus;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -31,4 +32,10 @@ public interface EnrollmentRepository extends JpaRepository<Enrollments, Long> {
     Optional<Enrollments> findFirstByClassesIdAndStatusOrderByAppliedAtAsc(Long classId, EnrollmentStatus status);
 
     List<Enrollments> findAllByUserIdOrderByAppliedAtDesc(Long userId);
+
+    @EntityGraph(attributePaths = {"classes", "user"})
+    List<Enrollments> findAllByClassesUserIdAndStatusOrderByAppliedAtDesc(
+            Long userId,
+            EnrollmentStatus status
+    );
 }
