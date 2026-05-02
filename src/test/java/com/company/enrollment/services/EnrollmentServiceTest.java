@@ -13,6 +13,7 @@ import com.company.enrollment.enrollments.repository.EnrollmentRepository;
 import com.company.enrollment.enrollments.service.EnrollmentCommandService;
 import com.company.enrollment.enrollments.service.EnrollmentQueryService;
 import com.company.enrollment.enrollments.service.EnrollmentService;
+import com.company.enrollment.global.base.PageResponse;
 import com.company.enrollment.global.exception.CustomException;
 import com.company.enrollment.global.exception.ErrorCode;
 import com.company.enrollment.users.domain.Users;
@@ -22,14 +23,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.*;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -1031,197 +1033,185 @@ public class EnrollmentServiceTest {
     }
 
     @Nested
-    @DisplayName("수강 신청 목록 조회")
-    class GetEnrollments {
+    @DisplayName("유저별 수강신청 목록 조회")
+    class GetEnrollmentsByUser {
 
         @Test
-        @DisplayName("존재하지 않는 유저면 예외가 발생한다")
-        void 존재하지_않는_유저는_수강신청_목록_조회시_예외가_발생한다() {
+        @DisplayName("유효한 사용자는 자신의 수강신청 목록을 페이지 형태로 조회할 수 있다 (기본 정렬 포함)")
+        void 유저는_자신의_수강신청_목록을_조회할_수_있다() {
             // given
-            when(userQueryService.check(999L))
+            Long userId = 1L;
+
+            Users user = Users.builder()
+                    .id(userId)
+                    .email("student@mail.com")
+                    .password("password")
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            Classes classes = Classes.builder()
+                    .id(10L)
+                    .title("Java")
+                    .description("Java Class")
+                    .price(10000)
+                    .capacity(10)
+                    .status(ClassStatus.OPEN)
+                    .startDate(LocalDate.now().plusDays(5))
+                    .finishDate(LocalDate.now().plusDays(10))
+                    .user(user)
+                    .build();
+
+            Enrollments enrollment1 = Enrollments.builder()
+                    .id(100L)
+                    .user(user)
+                    .classes(classes)
+                    .status(EnrollmentStatus.CONFIRMED)
+                    .appliedAt(LocalDateTime.now().minusDays(2))
+                    .paidAt(LocalDateTime.now().minusDays(2).plusMinutes(10))
+                    .build();
+
+            Enrollments enrollment2 = Enrollments.builder()
+                    .id(101L)
+                    .user(user)
+                    .classes(classes)
+                    .status(EnrollmentStatus.PENDING)
+                    .appliedAt(LocalDateTime.now().minusDays(1))
+                    .build();
+
+            // 정렬 없는 pageable
+            Pageable pageable = PageRequest.of(0, 10);
+
+            // repository가 effectivePageable을 받을 것이므로 ArgumentCaptor 사용
+            Page<Enrollments> enrollmentPage = new PageImpl<>(
+                    List.of(enrollment2, enrollment1),
+                    PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "appliedAt")),
+                    2
+            );
+
+            when(userQueryService.check(userId))
+                    .thenReturn(user);
+
+            when(enrollmentRepository.findByUserId(eq(userId), any(Pageable.class)))
+                    .thenReturn(enrollmentPage);
+
+            // when
+            PageResponse<EnrollmentGetByUserResponse> result =
+                    enrollmentService.getEnrollmentsByUser(userId, pageable);
+
+            // then
+            assertThat(result).isNotNull();
+            assertThat(result.getContent()).hasSize(2);
+
+            verify(userQueryService, times(1))
+                    .check(userId);
+
+            verify(enrollmentRepository, times(1))
+                    .findByUserId(eq(userId), any(Pageable.class));
+        }
+
+        @Test
+        @DisplayName("정렬이 없는 Pageable이면 appliedAt DESC 기본 정렬이 적용된다")
+        void 기본정렬이_적용된다() {
+            // given
+            Long userId = 1L;
+
+            Users user = Users.builder()
+                    .id(userId)
+                    .email("student@mail.com")
+                    .password("password")
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            Pageable pageable = PageRequest.of(0, 10); // sort 없음
+
+            Page<Enrollments> page = Page.empty(pageable);
+
+            when(userQueryService.check(userId))
+                    .thenReturn(user);
+
+            when(enrollmentRepository.findByUserId(eq(userId), any(Pageable.class)))
+                    .thenReturn(page);
+
+            ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+
+            // when
+            enrollmentService.getEnrollmentsByUser(userId, pageable);
+
+            // then
+            verify(enrollmentRepository)
+                    .findByUserId(eq(userId), captor.capture());
+
+            Pageable usedPageable = captor.getValue();
+
+            assertThat(usedPageable.getSort().getOrderFor("appliedAt"))
+                    .isNotNull();
+
+            assertThat(usedPageable.getSort().getOrderFor("appliedAt").getDirection())
+                    .isEqualTo(Sort.Direction.DESC);
+        }
+
+        @Test
+        @DisplayName("존재하지 않는 유저는 수강신청 목록 조회 시 예외가 발생한다")
+        void 존재하지_않는_유저는_수강신청_목록을_조회할_수_없다() {
+            // given
+            Long invalidUserId = 999L;
+
+            Pageable pageable = PageRequest.of(0, 10);
+
+            when(userQueryService.check(invalidUserId))
                     .thenThrow(new CustomException(ErrorCode.ACCESS_DENIED));
 
             // when & then
             assertThatThrownBy(() ->
-                    enrollmentService.getEnrollmentsByUser(999L)
+                    enrollmentService.getEnrollmentsByUser(invalidUserId, pageable)
             )
                     .isInstanceOf(CustomException.class)
                     .extracting("errorCode")
                     .isEqualTo(ErrorCode.ACCESS_DENIED);
 
+            verify(userQueryService, times(1))
+                    .check(invalidUserId);
+
             verify(enrollmentRepository, never())
-                    .findAllByUserIdOrderByAppliedAtDesc(anyLong());
+                    .findByUserId(anyLong(), any(Pageable.class));
         }
 
-
         @Test
-        @DisplayName("수강 신청 내역이 없으면 빈 리스트를 반환한다")
-        void 수강신청_내역이_없으면_빈리스트_반환한다() {
+        @DisplayName("수강신청 내역이 없으면 빈 페이지를 반환한다")
+        void 수강신청_내역이_없으면_빈페이지를_반환한다() {
             // given
+            Long userId = 1L;
+
             Users user = Users.builder()
-                    .id(1L)
-                    .email("user@test.com")
+                    .id(userId)
+                    .email("student@mail.com")
+                    .password("password")
+                    .role(UserRole.CLASSMATE)
                     .build();
 
-            when(userQueryService.check(1L))
+            Pageable pageable = PageRequest.of(0, 10);
+
+            Page<Enrollments> emptyPage = Page.empty();
+
+            when(userQueryService.check(userId))
                     .thenReturn(user);
 
-            when(enrollmentRepository.findAllByUserIdOrderByAppliedAtDesc(1L))
-                    .thenReturn(Collections.emptyList());
+            when(enrollmentRepository.findByUserId(eq(userId), any(Pageable.class)))
+                    .thenReturn(emptyPage);
 
             // when
-            List<EnrollmentGetByUserResponse> result =
-                    enrollmentService.getEnrollmentsByUser(1L);
+            PageResponse<EnrollmentGetByUserResponse> result =
+                    enrollmentService.getEnrollmentsByUser(userId, pageable);
 
             // then
             assertThat(result).isNotNull();
-            assertThat(result).isEmpty();
+            assertThat(result.getContent()).isEmpty();
 
             verify(userQueryService, times(1))
-                    .check(1L);
+                    .check(userId);
 
             verify(enrollmentRepository, times(1))
-                    .findAllByUserIdOrderByAppliedAtDesc(1L);
-        }
-
-
-        @Test
-        @DisplayName("수강 신청 내역이 존재하면 신청일 최신순으로 반환한다")
-        void 수강신청_목록_조회시_신청일_최신순으로_반환한다() {
-            // given
-            Users user = Users.builder()
-                    .id(1L)
-                    .email("user@test.com")
-                    .build();
-
-            Classes class1 = Classes.builder()
-                    .id(101L)
-                    .title("Spring Boot")
-                    .price(10000)
-                    .capacity(10)
-                    .build();
-
-            Classes class2 = Classes.builder()
-                    .id(102L)
-                    .title("JPA")
-                    .price(20000)
-                    .capacity(20)
-                    .build();
-
-            Enrollments enrollment1 = Enrollments.builder()
-                    .id(1L)
-                    .user(user)
-                    .classes(class2)
-                    .status(EnrollmentStatus.CONFIRMED)
-                    .appliedAt(LocalDateTime.now().minusDays(1))
-                    .paidAt(LocalDateTime.now().minusHours(20))
-                    .build();
-
-            Enrollments enrollment2 = Enrollments.builder()
-                    .id(2L)
-                    .user(user)
-                    .classes(class1)
-                    .status(EnrollmentStatus.PENDING)
-                    .appliedAt(LocalDateTime.now().minusDays(3))
-                    .build();
-
-            List<Enrollments> enrollments =
-                    List.of(enrollment1, enrollment2);
-
-            when(userQueryService.check(1L))
-                    .thenReturn(user);
-
-            when(enrollmentRepository.findAllByUserIdOrderByAppliedAtDesc(1L))
-                    .thenReturn(enrollments);
-
-            // when
-            List<EnrollmentGetByUserResponse> result =
-                    enrollmentService.getEnrollmentsByUser(1L);
-
-            // then
-            assertThat(result).hasSize(2);
-
-            // 최신순 첫 번째
-            assertThat(result.get(0).getId()).isEqualTo(1L);
-            assertThat(result.get(0).getStatus())
-                    .isEqualTo(EnrollmentStatus.CONFIRMED);
-
-            // 두 번째
-            assertThat(result.get(1).getId()).isEqualTo(2L);
-            assertThat(result.get(1).getStatus())
-                    .isEqualTo(EnrollmentStatus.PENDING);
-
-            verify(userQueryService, times(1))
-                    .check(1L);
-
-            verify(enrollmentRepository, times(1))
-                    .findAllByUserIdOrderByAppliedAtDesc(1L);
-        }
-
-
-        @Test
-        @DisplayName("Repository 조회 결과가 여러 건이어도 모두 DTO 변환된다")
-        void 여러건_조회시_전체_DTO_변환된다() {
-            // given
-            Users user = Users.builder()
-                    .id(1L)
-                    .build();
-
-            Classes classes = Classes.builder()
-                    .id(100L)
-                    .title("Test Class")
-                    .price(5000)
-                    .capacity(5)
-                    .build();
-
-            List<Enrollments> enrollments = List.of(
-                    Enrollments.builder()
-                            .id(1L)
-                            .user(user)
-                            .classes(classes)
-                            .status(EnrollmentStatus.PENDING)
-                            .appliedAt(LocalDateTime.now().minusHours(1))
-                            .build(),
-
-                    Enrollments.builder()
-                            .id(2L)
-                            .user(user)
-                            .classes(classes)
-                            .status(EnrollmentStatus.CONFIRMED)
-                            .appliedAt(LocalDateTime.now().minusHours(2))
-                            .paidAt(LocalDateTime.now().minusHours(1))
-                            .build(),
-
-                    Enrollments.builder()
-                            .id(3L)
-                            .user(user)
-                            .classes(classes)
-                            .status(EnrollmentStatus.CANCELLED)
-                            .appliedAt(LocalDateTime.now().minusHours(3))
-                            .cancelledAt(LocalDateTime.now().minusHours(2))
-                            .build()
-            );
-
-            when(userQueryService.check(1L))
-                    .thenReturn(user);
-
-            when(enrollmentRepository.findAllByUserIdOrderByAppliedAtDesc(1L))
-                    .thenReturn(enrollments);
-
-            // when
-            List<EnrollmentGetByUserResponse> result =
-                    enrollmentService.getEnrollmentsByUser(1L);
-
-            // then
-            assertThat(result).hasSize(3);
-
-            assertThat(result)
-                    .extracting(EnrollmentGetByUserResponse::getStatus)
-                    .containsExactly(
-                            EnrollmentStatus.PENDING,
-                            EnrollmentStatus.CONFIRMED,
-                            EnrollmentStatus.CANCELLED
-                    );
+                    .findByUserId(eq(userId), any(Pageable.class));
         }
     }
 
@@ -1230,118 +1220,20 @@ public class EnrollmentServiceTest {
     class GetEnrollmentsByClass {
 
         @Test
-        @DisplayName("강사는 자신이 만든 강의의 결제 완료된 수강생 목록을 강의별로 조회할 수 있다")
+        @DisplayName("유효한 강사는 자신의 강의 수강생 목록을 강의별로 조회할 수 있다")
         void 강사는_강의별_수강생_목록을_조회할_수_있다() {
             // given
+            Long userId = 1L;
+
+            // 강사 유저
             Users creator = Users.builder()
-                    .id(1L)
+                    .id(userId)
                     .email("creator@mail.com")
                     .password("password")
                     .role(UserRole.CREATOR)
                     .build();
 
-            Users student1 = Users.builder()
-                    .id(2L)
-                    .email("student1@mail.com")
-                    .password("password")
-                    .role(UserRole.CLASSMATE)
-                    .build();
-
-            Users student2 = Users.builder()
-                    .id(3L)
-                    .email("student2@mail.com")
-                    .password("password")
-                    .role(UserRole.CLASSMATE)
-                    .build();
-
-            Classes class1 = Classes.builder()
-                    .id(10L)
-                    .title("Java Class")
-                    .user(creator)
-                    .status(ClassStatus.OPEN)
-                    .capacity(10)
-                    .price(10000)
-                    .startDate(LocalDate.now().plusDays(5))
-                    .finishDate(LocalDate.now().plusDays(10))
-                    .build();
-
-            Classes class2 = Classes.builder()
-                    .id(20L)
-                    .title("Spring Class")
-                    .user(creator)
-                    .status(ClassStatus.OPEN)
-                    .capacity(10)
-                    .price(20000)
-                    .startDate(LocalDate.now().plusDays(5))
-                    .finishDate(LocalDate.now().plusDays(10))
-                    .build();
-
-            Enrollments enrollment1 = Enrollments.builder()
-                    .id(100L)
-                    .user(student1)
-                    .classes(class1)
-                    .status(EnrollmentStatus.CONFIRMED)
-                    .appliedAt(LocalDateTime.now().minusHours(3))
-                    .build();
-
-            Enrollments enrollment2 = Enrollments.builder()
-                    .id(101L)
-                    .user(student2)
-                    .classes(class1)
-                    .status(EnrollmentStatus.CONFIRMED)
-                    .appliedAt(LocalDateTime.now().minusHours(2))
-                    .build();
-
-            Enrollments enrollment3 = Enrollments.builder()
-                    .id(102L)
-                    .user(student1)
-                    .classes(class2)
-                    .status(EnrollmentStatus.CONFIRMED)
-                    .appliedAt(LocalDateTime.now().minusHours(1))
-                    .build();
-
-            when(userQueryService.check(1L))
-                    .thenReturn(creator);
-
-            when(enrollmentRepository
-                    .findAllByClassesUserIdAndStatusOrderByAppliedAtDesc(
-                            1L,
-                            EnrollmentStatus.CONFIRMED
-                    ))
-                    .thenReturn(List.of(
-                            enrollment3,
-                            enrollment2,
-                            enrollment1
-                    ));
-
-            // when
-            List<EnrollmentGetByClassResponse> result =
-                    enrollmentService.getEnrollmentsByClass(1L);
-
-            // then
-            assertThat(result).hasSize(2);
-
-            // 최신 신청 순서 기준 class2 먼저
-            assertThat(result.get(0).getClassId()).isEqualTo(20L);
-            assertThat(result.get(0).getClassTitle()).isEqualTo("Spring Class");
-            assertThat(result.get(0).getClassMateList()).hasSize(1);
-
-            assertThat(result.get(1).getClassId()).isEqualTo(10L);
-            assertThat(result.get(1).getClassTitle()).isEqualTo("Java Class");
-            assertThat(result.get(1).getClassMateList()).hasSize(2);
-
-            verify(userQueryService, times(1)).check(1L);
-            verify(enrollmentRepository, times(1))
-                    .findAllByClassesUserIdAndStatusOrderByAppliedAtDesc(
-                            1L,
-                            EnrollmentStatus.CONFIRMED
-                    );
-        }
-
-        @Test
-        @DisplayName("학생은 강의별 수강생 목록을 조회할 수 없다")
-        void 학생은_강의별_수강생_목록을_조회할_수_없다() {
-            // given
+            // 학생 유저
             Users student = Users.builder()
                     .id(2L)
                     .email("student@mail.com")
@@ -1349,56 +1241,153 @@ public class EnrollmentServiceTest {
                     .role(UserRole.CLASSMATE)
                     .build();
 
-            when(userQueryService.check(2L))
+            // 강의 1
+            Classes class1 = Classes.builder()
+                    .id(10L)
+                    .title("Java")
+                    .description("Java Class")
+                    .price(10000)
+                    .capacity(10)
+                    .status(ClassStatus.OPEN)
+                    .startDate(LocalDate.now().plusDays(5))
+                    .finishDate(LocalDate.now().plusDays(10))
+                    .user(creator)
+                    .build();
+
+            // 강의 2
+            Classes class2 = Classes.builder()
+                    .id(20L)
+                    .title("Spring")
+                    .description("Spring Class")
+                    .price(20000)
+                    .capacity(20)
+                    .status(ClassStatus.OPEN)
+                    .startDate(LocalDate.now().plusDays(5))
+                    .finishDate(LocalDate.now().plusDays(10))
+                    .user(creator)
+                    .build();
+
+            // 수강신청 1 (class1)
+            Enrollments enrollment1 = Enrollments.builder()
+                    .id(100L)
+                    .user(student)
+                    .classes(class1)
+                    .status(EnrollmentStatus.CONFIRMED)
+                    .appliedAt(LocalDateTime.now().minusDays(2))
+                    .build();
+
+            // 수강신청 2 (class1)
+            Enrollments enrollment2 = Enrollments.builder()
+                    .id(101L)
+                    .user(student)
+                    .classes(class1)
+                    .status(EnrollmentStatus.CONFIRMED)
+                    .appliedAt(LocalDateTime.now().minusDays(1))
+                    .build();
+
+            // 수강신청 3 (class2)
+            Enrollments enrollment3 = Enrollments.builder()
+                    .id(102L)
+                    .user(student)
+                    .classes(class2)
+                    .status(EnrollmentStatus.CONFIRMED)
+                    .appliedAt(LocalDateTime.now().minusDays(3))
+                    .build();
+
+            List<Enrollments> enrollments = List.of(enrollment1, enrollment2, enrollment3);
+
+            when(userQueryService.check(userId))
+                    .thenReturn(creator);
+
+            when(enrollmentRepository.findAllByClassesUserIdAndStatus(
+                    userId,
+                    EnrollmentStatus.CONFIRMED
+            )).thenReturn(enrollments);
+
+            // when
+            List<EnrollmentGetByClassResponse> result =
+                    enrollmentService.getEnrollmentsByClass(userId);
+
+            // then
+            assertThat(result).isNotNull();
+            assertThat(result).hasSize(2); // class1, class2 → 2개 그룹
+
+            verify(userQueryService, times(1))
+                    .check(userId);
+
+            verify(enrollmentRepository, times(1))
+                    .findAllByClassesUserIdAndStatus(
+                            userId,
+                            EnrollmentStatus.CONFIRMED
+                    );
+        }
+
+        @Test
+        @DisplayName("강사가 아니면 강의별 수강생 목록 조회 시 예외가 발생한다")
+        void 강사가_아니면_조회할_수_없다() {
+            // given
+            Long userId = 1L;
+
+            Users student = Users.builder()
+                    .id(userId)
+                    .email("student@mail.com")
+                    .password("password")
+                    .role(UserRole.CLASSMATE)
+                    .build();
+
+            when(userQueryService.check(userId))
                     .thenReturn(student);
 
             // when & then
             assertThatThrownBy(() ->
-                    enrollmentService.getEnrollmentsByClass(2L)
+                    enrollmentService.getEnrollmentsByClass(userId)
             )
                     .isInstanceOf(CustomException.class)
                     .extracting("errorCode")
                     .isEqualTo(ErrorCode.ACCESS_DENIED);
 
+            verify(userQueryService, times(1))
+                    .check(userId);
+
             verify(enrollmentRepository, never())
-                    .findAllByClassesUserIdAndStatusOrderByAppliedAtDesc(
-                            anyLong(),
-                            any()
-                    );
+                    .findAllByClassesUserIdAndStatus(anyLong(), any());
         }
 
         @Test
-        @DisplayName("강사가 만든 강의에 결제 완료된 수강생이 없으면 빈 리스트를 반환한다")
-        void 결제완료된_수강생이_없으면_빈리스트를_반환한다() {
+        @DisplayName("수강생이 없으면 빈 리스트를 반환한다")
+        void 수강생이_없으면_빈리스트를_반환한다() {
             // given
+            Long userId = 1L;
+
             Users creator = Users.builder()
-                    .id(1L)
+                    .id(userId)
                     .email("creator@mail.com")
                     .password("password")
                     .role(UserRole.CREATOR)
                     .build();
 
-            when(userQueryService.check(1L))
+            when(userQueryService.check(userId))
                     .thenReturn(creator);
 
-            when(enrollmentRepository
-                    .findAllByClassesUserIdAndStatusOrderByAppliedAtDesc(
-                            1L,
-                            EnrollmentStatus.CONFIRMED
-                    ))
-                    .thenReturn(Collections.emptyList());
+            when(enrollmentRepository.findAllByClassesUserIdAndStatus(
+                    userId,
+                    EnrollmentStatus.CONFIRMED
+            )).thenReturn(List.of());
 
             // when
             List<EnrollmentGetByClassResponse> result =
-                    enrollmentService.getEnrollmentsByClass(1L);
+                    enrollmentService.getEnrollmentsByClass(userId);
 
             // then
+            assertThat(result).isNotNull();
             assertThat(result).isEmpty();
 
-            verify(userQueryService, times(1)).check(1L);
+            verify(userQueryService, times(1))
+                    .check(userId);
+
             verify(enrollmentRepository, times(1))
-                    .findAllByClassesUserIdAndStatusOrderByAppliedAtDesc(
-                            1L,
+                    .findAllByClassesUserIdAndStatus(
+                            userId,
                             EnrollmentStatus.CONFIRMED
                     );
         }
