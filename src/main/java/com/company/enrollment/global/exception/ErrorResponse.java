@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import java.time.LocalDateTime;
 
 public record ErrorResponse(
+        boolean success,
         String code,
         String message,
         int status,
@@ -14,6 +15,7 @@ public record ErrorResponse(
 
     public static ErrorResponse of(ErrorCode errorCode) {
         return new ErrorResponse(
+                false,
                 errorCode.getCode(),
                 errorCode.getMessage(),
                 errorCode.getStatus().value(),
@@ -23,6 +25,7 @@ public record ErrorResponse(
 
     public static ErrorResponse of(ErrorCode errorCode, String customMessage) {
         return new ErrorResponse(
+                false,
                 errorCode.getCode(),
                 customMessage,
                 errorCode.getStatus().value(),

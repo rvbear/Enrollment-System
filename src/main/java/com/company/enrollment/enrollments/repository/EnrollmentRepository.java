@@ -1,10 +1,10 @@
 package com.company.enrollment.enrollments.repository;
 
-import com.company.enrollment.classes.domain.Classes;
 import com.company.enrollment.enrollments.domain.Enrollments;
 import com.company.enrollment.enrollments.domain.enums.EnrollmentStatus;
 import jakarta.persistence.LockModeType;
-import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -17,8 +17,6 @@ import java.util.Optional;
 
 @Repository
 public interface EnrollmentRepository extends JpaRepository<Enrollments, Long> {
-    boolean existsByUserIdAndClassesId(Long userId, Long classId);
-
     int countByClassesIdAndStatusIn(Long classId, List<EnrollmentStatus> statuses);
 
     boolean existsByUserIdAndClassesIdAndStatusIn(Long userId, Long classId, List<EnrollmentStatus> statuses);
@@ -31,11 +29,7 @@ public interface EnrollmentRepository extends JpaRepository<Enrollments, Long> {
 
     Optional<Enrollments> findFirstByClassesIdAndStatusOrderByAppliedAtAsc(Long classId, EnrollmentStatus status);
 
-    List<Enrollments> findAllByUserIdOrderByAppliedAtDesc(Long userId);
+    Page<Enrollments> findByUserId(Long userId, Pageable pageable);
 
-    @EntityGraph(attributePaths = {"classes", "user"})
-    List<Enrollments> findAllByClassesUserIdAndStatusOrderByAppliedAtDesc(
-            Long userId,
-            EnrollmentStatus status
-    );
+    List<Enrollments> findAllByClassesUserIdAndStatus(Long userId, EnrollmentStatus status);
 }

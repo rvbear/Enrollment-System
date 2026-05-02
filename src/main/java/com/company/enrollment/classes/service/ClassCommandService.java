@@ -18,19 +18,6 @@ public class ClassCommandService {
         this.enrollmentQueryService = enrollmentQueryService;
     }
 
-    // 모집 마감된 강의 재오픈
-    public void reopenClassIfNeeded(Classes classes) {
-        long enrolledCount = enrollmentQueryService.getCountByClassesIdAndStatusIn(
-                classes.getId(),
-                List.of(EnrollmentStatus.PENDING, EnrollmentStatus.CONFIRMED)
-        );
-
-        if (classes.getStatus() == ClassStatus.CLOSED
-                && enrolledCount < classes.getCapacity()) {
-            classes.updateStatus(ClassStatus.OPEN);
-        }
-    }
-
     // Class 상태 재계산 공통 메서드
     @Transactional
     public void recalculateClassStatus(Classes classes) {

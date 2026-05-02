@@ -6,6 +6,11 @@ import com.company.enrollment.classes.dto.in.ClassStatusUpdateRequest;
 import com.company.enrollment.classes.dto.out.ClassGetDetailResponse;
 import com.company.enrollment.classes.dto.out.ClassGetResponse;
 import com.company.enrollment.classes.service.ClassService;
+import com.company.enrollment.global.base.ApiResponse;
+import com.company.enrollment.global.base.PageResponse;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -23,52 +28,57 @@ public class ClassController {
 
     // 강의 생성
     @PostMapping
-    public ResponseEntity<Long> create(
+    public ResponseEntity<ApiResponse<Long>> create(
             @RequestHeader("X-USER-ID") Long userId,
             @RequestBody ClassCreateRequest classCreateRequest) {
         Long classId = classService.create(userId, classCreateRequest);
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body(classId);
+                .body(ApiResponse.success(classId));
     }
 
     // 강의 상태 수정
     @PutMapping("/status")
-    public ResponseEntity<Long> updateStatus(
+    public ResponseEntity<ApiResponse<Long>> updateStatus(
             @RequestHeader("X-USER-ID") Long userId,
             @RequestBody ClassStatusUpdateRequest classStatusUpdateRequest
     ) {
         Long classId = classService.updateStatus(userId, classStatusUpdateRequest);
 
-        return ResponseEntity
-                .status(HttpStatus.OK)
-                .body(classId);
+        return ResponseEntity.ok(
+                    ApiResponse.success(classId)
+        );
     }
 
     // 강의 목록 조회
     @GetMapping
-    public ResponseEntity<List<ClassGetResponse>> getAllClasses(
+    public ResponseEntity<ApiResponse<PageResponse<ClassGetResponse>>> getAllClasses(
             @RequestHeader("X-USER-ID") Long userId,
-            @RequestParam("filter") List<ClassStatus> filter
+            @RequestParam("filter") List<ClassStatus> filter,
+            @PageableDefault(
+                    size = 10,
+                    sort = "startDate",
+                    direction = Sort.Direction.DESC
+            ) Pageable pageable
     ) {
-        List<ClassGetResponse> responseList = classService.get(userId, filter);
+        PageResponse<ClassGetResponse> classList = classService.get(userId, filter, pageable);
 
-        return ResponseEntity
-                .status(HttpStatus.OK)
-                .body(responseList);
+        return ResponseEntity.ok(
+                ApiResponse.success(classList)
+        );
     }
 
     // 강의 상세 조회
     @GetMapping("/detail")
-    public ResponseEntity<ClassGetDetailResponse> getDetailClasses(
+    public ResponseEntity<ApiResponse<ClassGetDetailResponse>> getDetailClasses(
             @RequestHeader("X-USER-ID") Long userId,
             @RequestParam("classId") Long classId
     ) {
-        ClassGetDetailResponse response = classService.getDetail(userId, classId);
+        ClassGetDetailResponse classDetail = classService.getDetail(userId, classId);
 
-        return ResponseEntity
-                .status(HttpStatus.OK)
-                .body(response);
+        return ResponseEntity.ok(
+                ApiResponse.success(classDetail)
+        );
     }
 }

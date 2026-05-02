@@ -15,7 +15,7 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @Builder
 public class ClassGetDetailResponse {
-    private Long id;
+    private Long classesId;
     private String title;           // 제목
     private String description;     // 설명
     private Integer price;          // 가격
@@ -28,7 +28,7 @@ public class ClassGetDetailResponse {
 
     public static ClassGetDetailResponse from(Users users, Classes classes, int currentNum) {
         return ClassGetDetailResponse.builder()
-                .id(classes.getId())
+                .classesId(classes.getId())
                 .title(classes.getTitle())
                 .description(classes.getDescription())
                 .price(classes.getPrice())

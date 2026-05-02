@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @Builder
 public class ClassGetResponse {
-    private Long id;
+    private Long classId;
     private String title;           // 제목
     private Integer price;          // 가격
     private Integer capacity;       // 정원
@@ -20,7 +20,7 @@ public class ClassGetResponse {
 
     public static ClassGetResponse from(Classes classes) {
         return ClassGetResponse.builder()
-                .id(classes.getId())
+                .classId(classes.getId())
                 .title(classes.getTitle())
                 .price(classes.getPrice())
                 .capacity(classes.getCapacity())

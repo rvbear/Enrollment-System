@@ -12,14 +12,14 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @Builder
 public class EnrollmentGetByUserResponse {
-    private Long id;
+    private Long enrollmentId;
     private String classTitle;          // 강의 제목
     private String creatorName;         // 강사명
     private EnrollmentStatus status;    // 수강신청 상태
 
     public static EnrollmentGetByUserResponse from(Enrollments enrollments) {
         return EnrollmentGetByUserResponse.builder()
-                .id(enrollments.getId())
+                .enrollmentId(enrollments.getId())
                 .classTitle(enrollments.getClasses().getTitle())
                 .creatorName(enrollments.getUser().getUsername())
                 .status(enrollments.getStatus())

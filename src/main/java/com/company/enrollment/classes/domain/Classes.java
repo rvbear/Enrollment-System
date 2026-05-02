@@ -20,28 +20,29 @@ public class Classes {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(name = "title", nullable = false)
     private String title;           // 제목
 
-    @Column(nullable = false)
+    @Column(name = "description", nullable = false)
     private String description;     // 설명
 
-    @Column(nullable = false)
+    @Column(name = "price", nullable = false)
     private Integer price;          // 가격
 
-    @Column(nullable = false)
+    @Column(name = "capacity", nullable = false)
     private Integer capacity;       // 정원
 
-    @Column(nullable = false)
+    @Column(name = "start_date", nullable = false)
     private LocalDate startDate;    // 시작일
 
-    @Column(nullable = false)
+    @Column(name = "finish_date", nullable = false)
     private LocalDate finishDate;   // 종료일
 
     @Enumerated(EnumType.STRING)
     private ClassStatus status;     // 상태
 
     @ManyToOne
+    @JoinColumn(name = "user_id")
     private Users user;             // 강사
 
     public static Classes from(Users user, ClassCreateRequest request) {

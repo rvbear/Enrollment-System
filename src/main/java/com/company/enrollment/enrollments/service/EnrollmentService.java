@@ -10,18 +10,18 @@ import com.company.enrollment.enrollments.dto.in.EnrollmentCreateRequest;
 import com.company.enrollment.enrollments.dto.out.EnrollmentGetByClassResponse;
 import com.company.enrollment.enrollments.dto.out.EnrollmentGetByUserResponse;
 import com.company.enrollment.enrollments.repository.EnrollmentRepository;
+import com.company.enrollment.global.base.PageResponse;
 import com.company.enrollment.global.exception.CustomException;
 import com.company.enrollment.global.exception.ErrorCode;
 import com.company.enrollment.users.domain.Users;
 import com.company.enrollment.users.domain.enums.UserRole;
 import com.company.enrollment.users.service.UserQueryService;
-import org.apache.catalina.User;
+import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -341,37 +341,53 @@ public class EnrollmentService {
 
     // 유저별 수강신청 목록 조회
     @Transactional(readOnly = true)
-    public List<EnrollmentGetByUserResponse> getEnrollmentsByUser(Long userId) {
+    public PageResponse<EnrollmentGetByUserResponse> getEnrollmentsByUser(
+            Long userId,
+            Pageable pageable
+    ) {
         // 올바른 유저인지 확인
         userQueryService.check(userId);
 
-        return enrollmentRepository.findAllByUserIdOrderByAppliedAtDesc(userId)
-                .stream()
-                .map(EnrollmentGetByUserResponse::from)
-                .toList();
+        // 기본 정렬 보장
+        Pageable effectivePageable = pageable.getSort().isSorted()
+                ? pageable
+                : PageRequest.of(
+                pageable.getPageNumber(),
+                pageable.getPageSize(),
+                Sort.by(Sort.Direction.DESC, "appliedAt")
+        );
+
+        Page<Enrollments> enrollments =
+                enrollmentRepository.findByUserId(userId, effectivePageable);
+
+        return PageResponse.from(
+                enrollments.map(EnrollmentGetByUserResponse::from)
+        );
     }
 
     // 강의별 수강생 목록 조회
     @Transactional(readOnly = true)
     public List<EnrollmentGetByClassResponse> getEnrollmentsByClass(Long userId) {
-        // 올바른 유저인지 확인
+
+        // 유저 검증
         Users user = userQueryService.check(userId);
 
-        // 강사만 가능
+        // 강사만 접근 가능
         if (user.getRole() != UserRole.CREATOR) {
             throw new CustomException(ErrorCode.ACCESS_DENIED);
         }
 
+        // 강의 + 수강생 조회 (CONFIRMED만)
         List<Enrollments> enrollments =
-                enrollmentRepository.findAllByClassesUserIdAndStatusOrderByAppliedAtDesc(
+                enrollmentRepository.findAllByClassesUserIdAndStatus(
                         userId,
                         EnrollmentStatus.CONFIRMED
                 );
 
-        // classId 기준 그룹핑 후 강의별 응답 반환
+        // classId 기준 그룹핑 → DTO 변환
         return enrollments.stream()
                 .collect(Collectors.groupingBy(
-                        enrollment -> enrollment.getClasses().getId(),
+                        e -> e.getClasses().getId(),
                         LinkedHashMap::new,
                         Collectors.toList()
                 ))
